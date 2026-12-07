@@ -104,3 +104,7 @@ UPDATE tryons t SET status='queued', dispatched=false, error=NULL, throttle_retr
 WHERE t.status='failed' AND t.provider_task_id IS NULL AND t.throttle_retries=0
   AND t.error='千问请求未成功（HTTP 429）。请核对地域、模型和账户配置。'
   AND EXISTS (SELECT 1 FROM preview_layers l WHERE l.source_id=t.id AND l.layer_asset_id IS NULL);
+
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS audience text CHECK (audience IN ('men','women','unisex'));
+ALTER TABLE garments ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'unisex'
+    CHECK (audience IN ('men','women','unisex'));

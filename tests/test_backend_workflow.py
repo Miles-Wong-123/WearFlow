@@ -371,3 +371,31 @@ class BackendWorkflow(unittest.TestCase):
             self.assertEqual(self.client.post(url+'/retry').json()['status'], 'queued')
         self.assertEqual(worker.claim('tryons')['id'], job['id'])
         self.assertIsNone(worker.claim('tryons'))
+
+    def test_audience_edit_filters_models_and_blocks_incompatible_generation(self):
+        outfit = self.outfit()
+        gid = outfit['items']['shoes']
+        self.assertEqual(self.client.get('/api/v1/garments').json()[0]['audience'], 'unisex')
+        edit = self.client.patch('/api/v1/garments/'+gid, json={'audience':'women'})
+        self.assertEqual(edit.status_code, 200, edit.text)
+        self.assertEqual(self.client.get('/api/v1/garments?model_id=young-man').json(), [])
+        self.assertEqual(self.client.get('/api/v1/garments?model_id=young-woman').json()[0]['id'], gid)
+        self.assertEqual(self.client.post('/api/v1/tryons', json=outfit).status_code, 422)
+        self.assertEqual(self.client.post('/api/v1/preview-layers', json={
+            'model_id':'young-man', 'garment_id':gid}).status_code, 422)
+        self.client.patch('/api/v1/garments/'+gid, json={'audience':'unisex'}).raise_for_status()
+        self.client.post('/api/v1/tryons', json=outfit).raise_for_status()
+
+    def test_user_can_override_detected_audience_before_preparation(self):
+        db.import_model('young-man', '青年男性', picture('grey'))
+        upload = self.client.post('/api/v1/uploads', data={'mode':'auto','preview_model_id':'young-man'},
+                                  files={'file':('photo.jpg',picture())}).json()
+        detected = {'category':'top','color':'蓝','audience':'men','bbox':[0,0,1,1]}
+        with patch.object(ai,'recognize',return_value=[detected]), patch.object(ai,'extract',return_value=picture()):
+            worker.run_one('uploads')
+        url = '/api/v1/uploads/' + upload['id']
+        candidate = self.client.get(url).json()['candidates'][0]
+        self.assertEqual(candidate['audience'], 'men')
+        saved = self.client.post(url+'/confirm', json={'items':[{'id':candidate['id'],'category':'top','audience':'women'}]}).json()
+        self.assertEqual(saved['garments'][0]['audience'], 'women')
+        self.assertIsNone(worker.claim('tryons'))

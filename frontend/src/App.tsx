@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Clock3, Download, Footprints, History, Image as ImageIcon, Images, Layers2, LoaderCircle, Plus, Shirt, Sparkles, UserRound, X } from 'lucide-react'
-import { categories, message, pending, post, request, slots, statusText, type Category, type Garment, type Job, type Model, type Outfit } from './api'
+import { compatible, type Audience, categories, message, pending, post, request, slots, statusText, type Category, type Garment, type Job, type Model, type Outfit } from './api'
+import AudienceSelect from './AudienceSelect'
 import { PreviewLayer, previewKey } from './PreviewLayers'
 import { WaitStatus } from './WaitStatus'
 import { Dialog } from './Dialog'
@@ -53,8 +54,11 @@ function LoadError({ error, retry }: { error: string; retry: () => void }) {
 export default function App() {
   const models = useCatalog<Model>('/models')
   const wardrobe = useCatalog<Garment>('/garments')
+  const [editingAudience, setEditingAudience] = useState('')
+  const [wardrobeNotice, setWardrobeNotice] = useState('')
+  const [audienceError, setAudienceError] = useState('')
   const [modelId, setModelId] = useState('')
-  const [items, setItems] = useState<Outfit>({})
+  const [chosenItems, setItems] = useState<Outfit>({})
   const [category, setCategory] = useState<Category>('top')
   const [jobs, setJobs] = useState<Job[]>([])
   const [activeId, setActiveId] = useState('')
@@ -68,9 +72,11 @@ export default function App() {
   const epoch = useRef(0)
   const submission = useRef<{ key: string; sending: boolean } | null>(null)
   const selectedModel = models.rows.find(row => row.id === modelId) ?? models.rows[0]
-  const current = jobs.find(row => row.id === activeId)
+  const items = permittedItems(selectedModel?.id ?? '', chosenItems)
+  const current = jobs.find(row => row.id === activeId && row.model_id === selectedModel?.id && slots.every(slot => row.items[slot] === items[slot]))
   const hasSelection = Object.values(items).some(Boolean)
-  const visibleGarments = wardrobe.rows.filter(row => row.category === category)
+  const available = wardrobe.rows.filter(row => compatible(selectedModel?.id, row))
+  const visibleGarments = available.filter(row => row.category === category)
   const result = current?.status === 'succeeded' ? current.result_url : undefined
   const isWorking = busy || !!(current && pending(current.status))
   const needsRetry = current?.status === 'failed' || current?.status === 'uncertain'
@@ -137,15 +143,40 @@ export default function App() {
     }
   }
 
+  function permittedItems(model: string, outfit: Outfit) {
+    const next: Outfit = {}
+    for (const slot of slots) {
+      const garment = wardrobe.rows.find(row => row.id === outfit[slot])
+      if (garment && compatible(model, garment)) next[slot] = garment.id
+    }
+    return next
+  }
+
+  async function changeAudience(row: Garment, audience: Audience) {
+    setEditingAudience(row.id)
+    setAudienceError('')
+    try {
+      await request('/garments/' + row.id, { ...post({ audience }), method: 'PATCH' })
+      wardrobe.setRows(rows => rows.map(g => g.id === row.id ? { ...g, audience } : g))
+    } catch (err) {
+      setAudienceError(message(err))
+    } finally {
+      setEditingAudience('')
+    }
+  }
+
   function loadOutfit(row: Job) {
     resetPreview()
     setModelId(row.model_id)
-    setItems({ ...row.items })
-    setActiveId(row.id)
+    const allowed = permittedItems(row.model_id, row.items)
+    setItems(allowed)
+    if (Object.keys(allowed).length === Object.keys(row.items).length) setActiveId(row.id)
     setHistoryOpen(false)
   }
 
   function saveClothes(rows: Garment[]) {
+    const hidden = rows.filter(row => !compatible(selectedModel?.id, row)).length
+    setWardrobeNotice(hidden ? `已保存，其中 ${hidden} 件适用于另一位模特，切换模特即可查看。` : '')
     wardrobe.setRows(prev => [...rows, ...prev.filter(item => !rows.some(saved => saved.id === item.id))])
     wardrobe.refresh()
     if (rows[0]) setCategory(rows[0].category)
@@ -172,7 +203,7 @@ export default function App() {
             ? <Empty icon={UserRound} title="尚无模特"><p>按 README 的步骤导入青年男性和青年女性的全身参考照。</p><button className="plain" onClick={models.refresh}>刷新模特</button></Empty>
             : <div className="model-grid">{models.rows.map(row =>
               <button key={row.id} className="model-card" aria-label={row.name} aria-pressed={selectedModel?.id === row.id} onClick={() => {
-                if (selectedModel?.id !== row.id) { resetPreview(); setModelId(row.id) }
+                if (selectedModel?.id !== row.id) { resetPreview(); setWardrobeNotice(''); setItems(permittedItems(row.id, items)); setModelId(row.id) }
               }}>
                 <span className="model-photo"><img src={row.thumbnail_url || row.image_url} alt=""/>{selectedModel?.id === row.id && <span className="check"><Check size={11} strokeWidth={3}/></span>}</span>
                 <span>{row.name}</span>
@@ -213,7 +244,9 @@ export default function App() {
           </div>
         </section>
         <section className="panel wardrobe" aria-labelledby="wardrobe-title">
-          <div className="section-head"><h2 id="wardrobe-title">我的衣橱</h2><span className="count">{wardrobe.rows.length} 件</span></div>
+          <div className="section-head"><h2 id="wardrobe-title">我的衣橱</h2><span className="count">{available.length} 件</span></div>
+          {wardrobeNotice && <p className="helper" role="status">{wardrobeNotice}</p>}
+          {audienceError && <div className="error" role="alert">{audienceError}</div>}
           <div className="wardrobe-controls"><button className="upload-button" onClick={() => setUploadOpen(true)}><Plus size={16}/>上传衣物</button></div>
           <div className="categories" aria-label="衣物类别">{slots.map(slot =>
             <button key={slot} aria-pressed={category === slot} onClick={() => setCategory(slot)}>{categories[slot]}</button>)}</div>
@@ -226,6 +259,8 @@ export default function App() {
                   <span className="garment-photo"><img src={row.image_url} alt=""/>{items[row.category] === row.id && <span className="check"><Check size={12} strokeWidth={3}/></span>}</span>
                   <strong>{row.name}</strong>{tags.length > 0 && <small>{tags.join(' · ')}</small>}
                 </button>
+                <AudienceSelect value={row.audience ?? 'unisex'} label={row.name + '：适用模特'} disabled={!!editingAudience}
+                  onChange={audience => void changeAudience(row, audience)}/>
                 {row.original_url && <a className="source-link" href={row.original_url} target="_blank" rel="noopener noreferrer" aria-label={row.name + '：查看原图'}>查看原图</a>}
               </div>
             })}</div>}

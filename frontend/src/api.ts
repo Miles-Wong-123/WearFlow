@@ -10,7 +10,17 @@ export interface Model {
   thumbnail_url?: string
 }
 
+export const audiences = { men: '男装', women: '女装', unisex: '男女共用' } as const
+export type Audience = keyof typeof audiences
+
+export function compatible(modelId: string | undefined, garment: Garment) {
+  return !garment.audience || garment.audience === 'unisex' ||
+    (modelId === 'young-man' && garment.audience === 'men') ||
+    (modelId === 'young-woman' && garment.audience === 'women')
+}
+
 export interface Tags {
+  audience?: Audience | null
   category: Category
   color: string
   pattern: string

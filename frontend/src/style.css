@@ -193,3 +193,5 @@ img { display: block; max-width: 100%; }
 .layer-status.bottom { bottom: 36px; }
 .layer-status.shoes { bottom: 64px; }
 .generating { z-index: 2; }
+.garment-entry .audience-select { display: flex; align-items: center; gap: .4em; margin: 5px 0; font-size: 12px; color: var(--muted); }
+.audience-select select { max-width: 100%; color: var(--ink); }

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from backend.core import db
 from backend.core.model_catalog import MODELS
-from .common import Category, asset_url, require_row
+from .common import Category, asset_url, require_compatible, require_row
 
 router = APIRouter()
 
@@ -98,8 +98,9 @@ def create_tryon(body: Outfit):
                             '模特不存在')
         items = {}
         for category, garment_id in body.items.items():
-            item = require_row(conn.execute('SELECT category,asset_id FROM garments WHERE id=%s',
+            item = require_row(conn.execute('SELECT category,asset_id,audience FROM garments WHERE id=%s FOR SHARE',
                                             (garment_id,)).fetchone(), '单品不存在')
+            require_compatible(body.model_id, item['audience'])
             if item['category'] != category:
                 raise HTTPException(422, '所选单品与穿搭位置不符')
             items[category] = (garment_id, item['asset_id'])
@@ -131,7 +132,11 @@ def retry(tryon_id: UUID, body: Operation):
         if previous['status'] not in ('failed', 'uncertain'):
             raise HTTPException(409, '仅失败或结果待确认的试穿支持重试')
         require_active(previous['model_id'])
-        rows = conn.execute('SELECT category,garment_id,asset_id FROM tryon_items WHERE tryon_id=%s', (tryon_id,))
+        rows = conn.execute('''SELECT i.category,i.garment_id,i.asset_id,g.audience FROM tryon_items i
+                              JOIN garments g ON g.id=i.garment_id WHERE i.tryon_id=%s FOR SHARE OF g''',
+                            (tryon_id,)).fetchall()
+        for row in rows:
+            require_compatible(previous['model_id'], row['audience'])
         items = {row['category']: (row['garment_id'], row['asset_id']) for row in rows}
         result = submit_snapshot(conn, body.operation_key, previous['model_id'], previous['model_asset_id'],
                                  items, previous['generation_model'], retry_of=tryon_id)

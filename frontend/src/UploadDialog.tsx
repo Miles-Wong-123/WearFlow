@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ImagePlus, Upload as UploadIcon } from 'lucide-react'
 import { categories, message, pending, post, request, slots, type Candidate, type Category, type Garment, type Upload } from './api'
+import AudienceSelect from './AudienceSelect'
 import { WaitStatus } from './WaitStatus'
 import { Dialog } from './Dialog'
 
@@ -21,6 +22,8 @@ export default function UploadDialog({ open, onClose, onSave, modelId }: {
   const [resume, setResume] = useState(0)
   const revision = useRef(0)
   const selected = drafts.filter(item => item.selected && !item.confirmed)
+
+  const needsAudience = selected.some(item => !item.audience)
 
   const waitTitle = upload?.status === 'queued' ? '等待处理照片'
     : !upload?.total_items ? '正在识别照片中的衣物'
@@ -81,11 +84,11 @@ export default function UploadDialog({ open, onClose, onSave, modelId }: {
   }
 
   async function save() {
-    if (!upload || !selected.length || busy) return
+    if (!upload || !selected.length || needsAudience || busy) return
     setBusy(true)
     setError('')
     try {
-      const items = selected.map(({ id, category, color, pattern, material }) => ({ id, category, color, pattern, material }))
+      const items = selected.map(({ id, category, color, pattern, material, audience }) => ({ id, category, color, pattern, material, audience }))
       const result = await request<{ garments: Garment[] }>('/uploads/' + upload.id + '/confirm', post({ items }))
       onSave(result.garments)
       reset()
@@ -141,12 +144,13 @@ export default function UploadDialog({ open, onClose, onSave, modelId }: {
                 {item.confirmed ? '已入库' : '保存此件'}</label>
               <div className="fields">
                 <label>类别<select value={item.category} onChange={e => edit(item.id, { category: e.target.value as Category })}>{slots.map(key => <option key={key} value={key}>{categories[key]}</option>)}</select></label>
+                <AudienceSelect value={item.audience ?? null} onChange={audience => edit(item.id, { audience })}/>
                 {(['color', 'pattern', 'material'] as const).map((key, i) => <label key={key}>{['颜色','花纹','材质'][i]}<input value={item[key] ?? ''} placeholder={key === 'material' ? '可留空' : ''} onChange={e => edit(item.id, { [key]: e.target.value })}/></label>)}
               </div>
             </div>
           </fieldset>)}
           <div className="dialog-actions"><button className="secondary" disabled={busy} onClick={reset}>重新选图</button>
-            <button className="primary" disabled={!selected.length || busy} onClick={() => void save()}><Check size={16}/>{busy ? '正在保存' : '保存 ' + selected.length + ' 件衣物'}</button></div>
+            <button className="primary" disabled={!selected.length || needsAudience || busy} onClick={() => void save()}><Check size={16}/>{busy ? '正在保存' : '保存 ' + selected.length + ' 件衣物'}</button></div>
         </>}
       </>}
       {error && <div className="error" role="alert">{error} {upload && pending(upload.status) && <button className="plain" onClick={() => { setError(''); setResume(x => x + 1) }}>重新查询</button>}</div>}

@@ -80,11 +80,12 @@ test('only checked candidates with edited tags are saved', async () => {
   fireEvent.change(screen.getByLabelText('选择照片'), { target: { files: [new File(['x'], 'test.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(screen.getByRole('button', { name: '识别衣物' }))
   const first = await screen.findByRole('group', { name: '候选 1' })
+  fireEvent.change(within(first).getByLabelText('适用模特'), { target: { value: 'women' } })
   fireEvent.change(within(first).getByLabelText('颜色'), { target: { value: '藏蓝' } })
   fireEvent.change(within(first).getByLabelText('材质'), { target: { value: '' } })
   fireEvent.click(within(screen.getByRole('group', { name: '候选 2' })).getByRole('checkbox'))
   fireEvent.click(screen.getByRole('button', { name: '保存 1 件衣物' }))
-  await waitFor(() => expect(saved).toEqual({ items: [{ id: 'shirt', category: 'top', color: '藏蓝', pattern: '纯色', material: '' }] }))
+  await waitFor(() => expect(saved).toEqual({ items: [{ id: 'shirt', category: 'top', color: '藏蓝', pattern: '纯色', material: '', audience: 'women' }] }))
 })
 
 test('explicit retry uses the failed job and preserves its selected items', async () => {
@@ -130,6 +131,7 @@ test('a failed recognition can import the original file manually as shoes', asyn
   fireEvent.change(screen.getByLabelText('选择照片'), { target: { files: [new File(['x'], 'shoe.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(screen.getByRole('button', { name: '识别衣物' }))
   fireEvent.click(await screen.findByRole('button', { name: '用原图手动导入' }))
+  fireEvent.change(within(await screen.findByRole('group', { name: '候选 1' })).getByRole('combobox', {name:'适用模特'}), { target: { value: 'unisex' } })
   fireEvent.change(await screen.findByLabelText('类别'), { target: { value: 'shoes' } })
   fireEvent.click(screen.getByRole('button', { name: '保存 1 件衣物' }))
   await waitFor(() => expect(category).toBe('shoes'))
@@ -193,4 +195,28 @@ test('ready upper and lower layers compose on selection and removal without subm
   expect(await screen.findByAltText('蓝裤子快速预览')).toBeTruthy()
   expect(prepare).toHaveBeenCalledTimes(2)
   expect(precise).not.toHaveBeenCalled()
+})
+
+test('switching model removes an incompatible top and keeps shared trousers', async () => {
+  const clothes = [
+    { ...garments[0], audience:'women' },
+    { ...garments[0], id:'m-shirt', name:'男款衬衫', audience:'men' },
+    { ...garments[0], id:'pants', name:'共用裤子', category:'bottom', audience:'unisex' },
+  ]
+  serve(url => {
+    if (url === '/api/v1/models') return response(models.map((m,i) => ({...m,id:i ? 'young-man' : 'young-woman'})))
+    if (url === '/api/v1/garments') return response(clothes)
+    if (url === '/api/v1/preview-layers') return response({id:'layer',status:'ready',image_url:'/layer.png'})
+  })
+  render(<App/>)
+  fireEvent.click(await screen.findByRole('button',{name:'藏蓝衬衫'}))
+  expect(screen.queryByRole('button',{name:'男款衬衫'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'下装'}))
+  fireEvent.click(screen.getByRole('button',{name:'共用裤子'}))
+  fireEvent.click(screen.getByRole('button',{name:'青年男性'}))
+  expect(screen.getByRole('button',{name:'共用裤子'}).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('button',{name:'移除上装'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'上装'}))
+  expect(screen.queryByRole('button',{name:'藏蓝衬衫'})).toBeNull()
+  expect(screen.getByRole('button',{name:'男款衬衫'})).toBeTruthy()
 })

@@ -270,3 +270,9 @@ def test_submission_throttle_preserves_retry_delay_but_poll_does_not_redispatch(
     assert exc.value.retry_after == 75
     with pytest.raises(ai.UncertainGeneration):
         ai.poll_try_on('test-job')
+
+@pytest.mark.parametrize('suggestion', ['men', 'women', 'unisex', None, 'unknown'])
+def test_recognition_extracts_optional_audience(call, suggestion):
+    garment = {'category':'top','bbox':[0,0,999,999],'audience':suggestion}
+    call(lambda _: httpx.Response(200,json=wrapped('text',json.dumps([garment]))))
+    assert ai.recognize(photo())[0].get('audience') == (None if suggestion=='unknown' else suggestion)

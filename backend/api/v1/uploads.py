@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.core import db
-from .common import Category, asset_url, require_row
+from .common import Audience, Category, compatible, asset_url, require_row
 from .garments import garment
 from .preview_layers import prepare
 from .tryons import require_active
@@ -26,7 +26,7 @@ def upload_details(conn, upload_id):
     return {'id': row['id'], 'status': row['status'], 'mode': row['mode'], 'error': row['error'],
             'created_at': row['created_at'], 'completed_items': row['completed_items'],
             'total_items': row['total_items'], 'original_url': asset_url(row['original_id']), 'candidates': [
-                {**{k: candidate[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'confirmed')},
+                {**{k: candidate[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'audience', 'confirmed')},
                  'image_url': asset_url(candidate['asset_id'])} for candidate in candidates]}
 
 
@@ -64,6 +64,7 @@ def get_upload(upload_id: UUID):
 class CandidateEdit(BaseModel):
     id: UUID
     category: Category
+    audience: Audience = 'unisex'
     color: Label = ''
     pattern: Label = ''
     material: Label | None = None
@@ -86,16 +87,16 @@ def confirm(upload_id: UUID, body: Confirmation):
         for item in body.items:
             candidate = require_row(conn.execute('SELECT asset_id FROM candidates WHERE id=%s AND upload_id=%s',
                                                   (item.id, upload_id)).fetchone(), '该照片无此候选衣物')
-            values = (item.category, item.color.strip(), item.pattern.strip(), (item.material or '').strip() or None)
-            row = conn.execute('''INSERT INTO garments(candidate_id,asset_id,category,color,pattern,material)
-                                  VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (candidate_id) DO NOTHING RETURNING *''',
+            values = (item.category, item.color.strip(), item.pattern.strip(), (item.material or '').strip() or None, item.audience)
+            row = conn.execute('''INSERT INTO garments(candidate_id,asset_id,category,color,pattern,material,audience)
+                                  VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (candidate_id) DO NOTHING RETURNING *''',
                                (item.id, candidate['asset_id'], *values)).fetchone()
             if row:
-                conn.execute('UPDATE candidates SET category=%s,color=%s,pattern=%s,material=%s WHERE id=%s',
+                conn.execute('UPDATE candidates SET category=%s,color=%s,pattern=%s,material=%s,audience=%s WHERE id=%s',
                              (*values, item.id))
             else:
                 row = conn.execute('SELECT * FROM garments WHERE candidate_id=%s', (item.id,)).fetchone()
-            if upload_row['preview_model_id']:
+            if upload_row['preview_model_id'] and compatible(upload_row['preview_model_id'], row['audience']):
                 prepare(conn, upload_row['preview_model_id'], row['id'])
             saved.append(garment({**row, 'original_id': upload_row['original_id'], 'upload_id': upload_id}))
         return {'garments': saved}

@@ -156,10 +156,11 @@ def process_upload(job):
         for ordinal, candidate in enumerate(detections):
             data, mime = previews[ordinal]
             asset = db.save_asset(conn, data, mime, 'candidates')
-            conn.execute('''INSERT INTO candidates(upload_id,ordinal,asset_id,bbox,category,color,pattern,material)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)''',
+            conn.execute('''INSERT INTO candidates(upload_id,ordinal,asset_id,bbox,category,color,pattern,material,audience)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
                          (job['id'], ordinal, asset, Jsonb(candidate['bbox']), candidate['category'],
-                          candidate.get('color') or '', candidate.get('pattern') or '', candidate.get('material') or None))
+                          candidate.get('color') or '', candidate.get('pattern') or '', candidate.get('material') or None,
+                          candidate.get('audience')))
         conn.execute("UPDATE uploads SET status='ready',lease_owner=NULL,lease_until=NULL WHERE id=%s", (job['id'],))
 
 

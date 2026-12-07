@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from backend.core import db
 from backend.services.ai import THROTTLE_EXHAUSTED
-from .common import asset_url, require_row
+from .common import asset_url, require_compatible, require_row
 from .tryons import require_active, submit_snapshot
 
 router = APIRouter()
@@ -37,8 +37,9 @@ def prepare(conn, model_id, garment_id):
     require_active(model_id)
     conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (model_id,))
     model = require_row(conn.execute('SELECT asset_id FROM models WHERE id=%s', (model_id,)).fetchone(), '模特不存在')
-    garment = require_row(conn.execute('SELECT asset_id,category FROM garments WHERE id=%s',
+    garment = require_row(conn.execute('SELECT asset_id,category,audience FROM garments WHERE id=%s FOR SHARE',
                                        (garment_id,)).fetchone(), '单品不存在')
+    require_compatible(model_id, garment['audience'])
     versions = (model_id, model['asset_id'], garment_id, garment['asset_id'], garment['category'])
     layer = conn.execute('''SELECT id FROM preview_layers WHERE model_id=%s AND model_asset_id=%s
         AND garment_id=%s AND garment_asset_id=%s AND category=%s''', versions).fetchone()
@@ -65,6 +66,9 @@ def get_layer(layer_id: UUID):
 @router.post('/preview-layers/{layer_id}/retry')
 def retry_throttled_layer(layer_id: UUID):
     with db.connect() as conn:
+        row = require_row(conn.execute('''SELECT l.model_id,g.audience FROM preview_layers l
+            JOIN garments g ON l.garment_id=g.id WHERE l.id=%s FOR SHARE OF g''', (layer_id,)).fetchone(), '预览图层不存在')
+        require_compatible(row['model_id'], row['audience'])
         conn.execute('''UPDATE tryons t SET status='queued', dispatched=false, error=NULL, lease_until=NULL,
                         throttle_retries=0 FROM preview_layers l
                         WHERE l.id=%s AND l.source_id=t.id AND l.layer_asset_id IS NULL AND l.error IS NULL

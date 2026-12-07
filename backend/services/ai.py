@@ -298,6 +298,8 @@ def recognize(image: bytes) -> list[dict]:
         if not isinstance(item, dict) or item.get("category") not in SLOTS:
             raise ProviderError("千问返回的衣物类别无效。")
         data = {"category": item["category"], "bbox": _box(item.get("bbox"), 999)}
+        if item.get("audience") in ("men", "women", "unisex"):
+            data["audience"] = item["audience"]
         for label in ("color", "pattern", "material"):
             value = item.get(label, "")
             if value is None:

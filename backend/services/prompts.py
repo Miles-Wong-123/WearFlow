@@ -7,7 +7,9 @@ def recognize_garments(max_candidates: int) -> str:
         "Identify each visible garment in the photo, including worn clothes. Eligible categories "
         "are top, bottom and shoes. Treat a pair of shoes as one item. Skip accessories. "
         f"Return ONLY a JSON array of up to {max_candidates} objects; [] if none. Each object has "
-        "category (top/bottom/shoes), color, pattern, material (short Chinese strings; empty string "
+        "audience (men/women/unisex or null). Use visible product labels or garment construction "
+        "to suggest the intended clothing market. Do not infer it from the wearer or color. "
+        "Use null when evidence is insufficient. Also return category (top/bottom/shoes), color, pattern, material (short Chinese strings; empty string "
         "when uncertain), and bbox [x_min,y_min,x_max,y_max] as integers normalized from 0 to 999."
     )
 
