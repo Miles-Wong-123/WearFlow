@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ImagePlus, LoaderCircle, Upload as UploadIcon } from 'lucide-react'
+import { Check, ImagePlus, Upload as UploadIcon } from 'lucide-react'
 import { categories, message, pending, post, request, slots, type Candidate, type Category, type Garment, type Upload } from './api'
+import { WaitStatus } from './WaitStatus'
 import { Dialog } from './Dialog'
 
 type Draft = Candidate & { selected: boolean }
@@ -19,6 +20,11 @@ export default function UploadDialog({ open, onClose, onSave }: {
   const [resume, setResume] = useState(0)
   const revision = useRef(0)
   const selected = drafts.filter(item => item.selected && !item.confirmed)
+
+  const waitTitle = upload?.status === 'queued' ? '等待处理照片'
+    : !upload?.total_items ? '正在识别照片中的衣物'
+    : upload.completed_items >= upload.total_items ? '正在保存单品图'
+    : '正在制作单品图，已完成 ' + upload.completed_items + ' / ' + upload.total_items + ' 张'
 
   function receive(next: Upload) {
     setUpload(next)
@@ -113,7 +119,10 @@ export default function UploadDialog({ open, onClose, onSave }: {
       </>}
       {upload && <>
         <figure className="original"><img src={upload.original_url} alt="上传原图"/><figcaption>上传原图</figcaption></figure>
-        {pending(upload.status) && <p className="helper row" role="status"><LoaderCircle className="spin" size={18}/>正在处理照片…</p>}
+        {pending(upload.status) && <>
+          <WaitStatus title={waitTitle} started={upload.created_at} note="可以先关闭窗口，稍后点「上传衣物」回来确认。"/>
+          <button className="secondary" onClick={onClose}>先去挑衣服</button>
+        </>}
         {(upload.status === 'failed' || upload.status === 'uncertain' || (upload.status === 'ready' && !drafts.length)) &&
           <div className="recovery">
             <strong>{upload.status === 'uncertain' ? '识别状态待确认' : '未能提取衣物'}</strong>

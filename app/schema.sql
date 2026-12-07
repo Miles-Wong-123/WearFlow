@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS uploads (
     dispatched boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS completed_items integer NOT NULL DEFAULT 0;
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS total_items integer;
 CREATE TABLE IF NOT EXISTS candidates (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     upload_id uuid NOT NULL REFERENCES uploads,

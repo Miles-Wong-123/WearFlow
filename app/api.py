@@ -90,7 +90,8 @@ def upload_details(conn, upload_id):
                                  LEFT JOIN garments g ON g.candidate_id=c.id WHERE c.upload_id=%s
                                  ORDER BY c.ordinal''', (upload_id,))
     return {'id': row['id'], 'status': row['status'], 'mode': row['mode'], 'error': row['error'],
-            'original_url': asset_url(row['original_id']), 'candidates': [
+            'created_at': row['created_at'], 'completed_items': row['completed_items'],
+            'total_items': row['total_items'], 'original_url': asset_url(row['original_id']), 'candidates': [
                 {**{k: candidate[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'confirmed')},
                  'image_url': asset_url(candidate['asset_id'])} for candidate in candidates]}
 

@@ -2,6 +2,8 @@
 
 import os
 import unittest
+import time
+from threading import Barrier
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from unittest.mock import patch
@@ -86,9 +88,26 @@ class BackendWorkflow(unittest.TestCase):
         upload = self.upload('auto')
         candidates = [dict(category=category, color='红', pattern='条纹', material='棉', bbox=[0, 0, 1, 1])
                       for category in ('top', 'bottom')]
-        with patch.object(ai, 'recognize', return_value=candidates), patch.object(ai, 'extract', return_value=picture()):
+        started = Barrier(2)
+
+        def extract(original, candidate):
+            started.wait(timeout=2)
+            if candidate['category'] == 'top':
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    progress = self.client.get(f"/api/uploads/{upload['id']}").json()
+                    if (progress['completed_items'], progress['total_items']) == (1, 2):
+                        break
+                    time.sleep(0.02)
+                else:
+                    raise AssertionError('Progress was not visible while one image was still processing')
+            return picture()
+
+        with patch.object(ai, 'recognize', return_value=candidates), patch.object(ai, 'extract', side_effect=extract):
             self.assertTrue(worker.run_one('uploads'))
         detail = self.client.get(f"/api/uploads/{upload['id']}").json()
+        self.assertEqual(detail['status'], 'ready')
+        self.assertEqual((detail['completed_items'], detail['total_items']), (2, 2))
         self.assertEqual([c['category'] for c in detail['candidates']], ['top', 'bottom'])
         url = f"/api/uploads/{upload['id']}/confirm"
         top = {'id': detail['candidates'][0]['id'], 'category': 'top', 'color': '藏蓝', 'material': ''}

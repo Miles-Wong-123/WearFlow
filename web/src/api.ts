@@ -27,6 +27,9 @@ export interface Candidate extends Tags {
 }
 
 export interface Upload {
+  created_at: string
+  total_items: number | null
+  completed_items: number
   id: string
   original_url: string
   status: 'queued' | 'processing' | 'ready' | 'failed' | 'uncertain'

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Clock3, Download, Footprints, History, Image as ImageIcon, Images, Layers2, LoaderCircle, Plus, Shirt, Sparkles, UserRound, X } from 'lucide-react'
 import { categories, message, pending, post, request, slots, statusText, type Category, type Garment, type Job, type Model, type Outfit } from './api'
+import { WaitStatus } from './WaitStatus'
 import { Dialog } from './Dialog'
 import UploadDialog from './UploadDialog'
 import './style.css'
@@ -179,7 +180,9 @@ export default function App() {
               <img className="full-photo" src={result || selectedModel.image_url} alt={result ? selectedModel.name + '试穿效果' : selectedModel.name + '全身参考照'}/>
               <span className="preview-label"><span className="live-dot"/>{title}</span>
             </> : <div className="stage-empty"><div className="mirror"><UserRound size={34} strokeWidth={1.2}/></div><strong>{models.loading ? '正在读取参考照' : '等待模特参考照'}</strong></div>}
-            {isWorking && <div className="generating" role="status"><LoaderCircle className="spin" size={17}/>{busy ? '正在提交' : current && statusText[current.status]}</div>}
+            {isWorking && <div className="generating"><WaitStatus
+              title={busy ? '正在提交搭配' : current?.status === 'queued' ? '等待开始试穿' : '正在生成试穿图'}
+              started={current?.created_at} note="可以继续挑衣服，完成后在「试穿历史」查看。"/></div>}
           </div>
           <div className="outfit">
             <div className="section-head small"><h3>当前搭配</h3>{result && current && <DownloadLink job={current}/>}</div>

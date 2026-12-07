@@ -141,3 +141,17 @@ test('saved garments keep a link to their uploaded source photograph', async () 
   render(<App />)
   expect((await screen.findByRole('link', { name: '藏蓝衬衫：查看原图' })).getAttribute('href')).toBe('/source.jpg')
 })
+
+test('a processing upload shows actual garment count and survives closing its dialog', async () => {
+  const upload = { id: 'u7', original_url: '/image.jpg', status: 'processing', created_at: new Date().toISOString(),
+    total_items: 3, completed_items: 1, candidates: [] }
+  serve(url => url.startsWith('/api/uploads') ? response(upload) : undefined)
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', {name: '上传衣物'}))
+  fireEvent.change(screen.getByLabelText('选择照片'), {target: {files: [new File(['photo'], 'outfit.jpg', {type: 'image/jpeg'})]}})
+  fireEvent.click(screen.getByRole('button', {name: '识别衣物'}))
+  await screen.findByText('正在制作单品图，已完成 1 / 3 张')
+  fireEvent.click(screen.getByRole('button', {name: '先去挑衣服'}))
+  fireEvent.click(screen.getByRole('button', {name: '上传衣物'}))
+  expect(await screen.findByText('正在制作单品图，已完成 1 / 3 张')).toBeTruthy()
+})

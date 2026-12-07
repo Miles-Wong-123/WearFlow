@@ -178,3 +178,11 @@ img { display: block; max-width: 100%; }
   .outfit-slot.filled img { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.wait-status { padding: 10px 12px; border-radius: 7px; background: #faf6ef; color: var(--ink); font-size: 13px; }
+.wait-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.wait-title svg { color: var(--accent); }
+.wait-title small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wait-status p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.generating { max-width: calc(100% - 24px); padding: 0; box-shadow: 0 2px 12px #29261e18; }
+.generating .wait-status { background: rgba(255,254,251,.97); }
+.wait-status + button { margin-top: 8px; }

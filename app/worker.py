@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import Event, Thread
@@ -114,11 +115,23 @@ def process_upload(job):
         if not detections:
             finish_error('uploads', job, 'failed', '未识别出可用衣物，请补传清晰单品照。')
             return
-        previews = []
-        for candidate in detections:
-            data = ai.extract(original, candidate)
-            mime, _ = db.decode_image(data)
-            previews.append((candidate, data, mime))
+        if not update_owned('uploads', job, 'total_items=%s, completed_items=0', len(detections)):
+            return
+        previews = {}
+        # Admit at most two billable calls at once. Later pairs wait for this pair to succeed.
+        batch_size = 1 if os.getenv('WEARFLOW_EXTRACTION_CONCURRENCY') == '1' else 2
+        with ThreadPoolExecutor(max_workers=batch_size) as pool:
+            for start in range(0, len(detections), batch_size):
+                batch = detections[start:start + batch_size]
+                indices = {pool.submit(ai.extract, original, item): index
+                           for index, item in enumerate(batch, start)}
+                for future in as_completed(indices):
+                    index = indices[future]
+                    data = future.result()
+                    mime, _ = db.decode_image(data)
+                    previews[index] = (data, mime)
+                    if not update_owned('uploads', job, 'completed_items=%s', len(previews)):
+                        return
     except ai.UncertainGeneration:
         finish_error('uploads', job, 'uncertain', '服务未确认图片处理结果。可补传清晰单品照。')
         return
@@ -132,7 +145,8 @@ def process_upload(job):
     with db.connect() as conn:
         if not owned(conn, 'uploads', job):
             return
-        for ordinal, (candidate, data, mime) in enumerate(previews):
+        for ordinal, candidate in enumerate(detections):
+            data, mime = previews[ordinal]
             asset = db.save_asset(conn, data, mime, 'candidates')
             conn.execute('''INSERT INTO candidates(upload_id,ordinal,asset_id,bbox,category,color,pattern,material)
                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)''',
