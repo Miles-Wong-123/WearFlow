@@ -1,0 +1,55 @@
+name: wearflow
+
+x-app: &app
+  image: wearflow-app:local
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://wearflow:${POSTGRES_PASSWORD:?run setup}@db:5432/wearflow
+    S3_ENDPOINT: http://storage:8333
+    S3_BUCKET: wearflow
+  depends_on:
+    db:
+      condition: service_healthy
+    storage:
+      condition: service_started
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health',timeout=3)"]
+      interval: 8s
+      timeout: 5s
+      retries: 15
+  worker:
+    <<: *app
+    command: ["python","-m","app.worker"]
+  db:
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    environment:
+      POSTGRES_USER: wearflow
+      POSTGRES_DB: wearflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run setup}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U wearflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  storage:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    command: ["mini","-dir=/data"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?run setup}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?run setup}
+      S3_BUCKET: wearflow
+    volumes:
+      - image-data:/data
+
+volumes:
+  pg-data:
+  image-data:

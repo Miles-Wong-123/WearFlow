@@ -1,2 +1,14 @@
 /docs/
 /openspec/
+.env
+.env.*
+!.env.example
+.runtime/
+backups/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+.DS_Store

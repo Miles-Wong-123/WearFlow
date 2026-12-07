@@ -1,0 +1,71 @@
+export const categories = { top: '上装', bottom: '下装', shoes: '鞋子' } as const
+export type Category = keyof typeof categories
+export const slots = Object.keys(categories) as Category[]
+export type Outfit = Partial<Record<Category, string>>
+
+export interface Model {
+  id: string
+  name: string
+  image_url: string
+  thumbnail_url?: string
+}
+
+export interface Tags {
+  category: Category
+  color: string
+  pattern: string
+  material: string | null
+}
+
+export interface Garment extends Model, Tags {
+  original_url?: string
+}
+export interface Candidate extends Tags {
+  id: string
+  image_url: string
+  confirmed?: boolean
+}
+
+export interface Upload {
+  id: string
+  original_url: string
+  status: 'queued' | 'processing' | 'ready' | 'failed' | 'uncertain'
+  candidates: Candidate[]
+  error?: string
+}
+
+export interface Job {
+  id: string
+  model_id: string
+  items: Outfit
+  status: 'queued' | 'processing' | 'succeeded' | 'failed' | 'uncertain'
+  result_url?: string
+  download_url?: string
+  error?: string
+  created_at: string
+}
+
+export const statusText = {
+  queued: '等待处理', processing: '正在生成', succeeded: '已完成', failed: '生成失败', uncertain: '待确认',
+}
+export function pending(status: string) {
+  return status === 'queued' || status === 'processing'
+}
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch('/api' + path, options)
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null)
+    const reason = typeof detail?.detail === 'string' ? detail.detail : detail?.error
+    throw new Error(reason || '请求失败（' + response.status + '）')
+  }
+  return response.json() as Promise<T>
+}
+
+export function post(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : '请求失败，请稍后重试。'
+}

@@ -1,0 +1,234 @@
+"""Run against PostgreSQL by setting WEARFLOW_TEST_DATABASE_URL. Each case owns a temporary schema."""
+
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from botocore.exceptions import ClientError
+from fastapi.testclient import TestClient
+from PIL import Image
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from app import ai, api, db, storage, worker
+
+
+def picture(color='blue', orientation=None):
+    image = Image.new('RGB', (20, 12), color)
+    exif = Image.Exif()
+    if orientation:
+        exif[274] = orientation
+    out = BytesIO()
+    image.save(out, 'JPEG', exif=exif)
+    return out.getvalue()
+
+
+@unittest.skipUnless(os.getenv('WEARFLOW_TEST_DATABASE_URL'), 'set WEARFLOW_TEST_DATABASE_URL for PostgreSQL integration')
+class BackendWorkflow(unittest.TestCase):
+    def setUp(self):
+        dsn = os.environ['WEARFLOW_TEST_DATABASE_URL']
+        schema = 'wearflow_test_' + uuid4().hex
+        with psycopg.connect(dsn) as conn:
+            conn.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+
+        def drop_schema():
+            with psycopg.connect(dsn) as conn:
+                conn.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
+        self.addCleanup(drop_schema)
+        self.enterContext(patch.dict(os.environ, DATABASE_URL=make_conninfo(dsn, options=f'-c search_path={schema}'),
+                                     DASHSCOPE_TRYON_MODE='sync'))
+        self.objects = {}
+
+        def put(key, data, mime):
+            self.objects[key] = data
+
+        def get(key):
+            if key not in self.objects:
+                raise ClientError({'Error': {'Code': 'NoSuchKey'}}, 'GetObject')
+            return self.objects[key]
+
+        self.enterContext(patch.object(storage, 'put', put))
+        self.enterContext(patch.object(storage, 'get', get))
+        self.client = self.enterContext(TestClient(api.app))
+
+    def upload(self, mode='manual', data=None):
+        res = self.client.post('/api/uploads', data={'mode': mode}, files={'file': ('photo.jpg', data or picture())})
+        self.assertEqual(res.status_code, 201, res.text)
+        return res.json()
+
+    def outfit(self):
+        db.import_model('person', '模特', picture('white'))
+        upload = self.upload()
+        response = self.client.post(f"/api/uploads/{upload['id']}/confirm", json={'items': [
+            {'id': upload['candidates'][0]['id'], 'category': 'shoes', 'color': '蓝色'}]})
+        self.assertEqual(response.status_code, 200, response.text)
+        return {'operation_key': str(uuid4()), 'items': {'shoes': response.json()['garments'][0]['id']},
+                'model_id': 'person'}
+
+    def expire(self):
+        with db.connect() as conn:
+            conn.execute("UPDATE tryons SET lease_until=now()-interval '1 second' WHERE status='processing'")
+
+    def test_validation_orientation_and_original(self):
+        bad = self.client.post('/api/uploads', files={'file': ('bad.jpg', b'not an image')})
+        self.assertEqual(bad.status_code, 422)
+        data = picture(orientation=6)
+        upload = self.upload(data=data)
+        self.assertEqual(self.client.get(upload['original_url']).content, data)
+        preview = self.client.get(upload['candidates'][0]['image_url'])
+        self.assertEqual(Image.open(BytesIO(preview.content)).size, (12, 20))
+
+    def test_partial_confirmation_replay_and_atomic_validation(self):
+        upload = self.upload('auto')
+        candidates = [dict(category=category, color='红', pattern='条纹', material='棉', bbox=[0, 0, 1, 1])
+                      for category in ('top', 'bottom')]
+        with patch.object(ai, 'recognize', return_value=candidates), patch.object(ai, 'extract', return_value=picture()):
+            self.assertTrue(worker.run_one('uploads'))
+        detail = self.client.get(f"/api/uploads/{upload['id']}").json()
+        self.assertEqual([c['category'] for c in detail['candidates']], ['top', 'bottom'])
+        url = f"/api/uploads/{upload['id']}/confirm"
+        top = {'id': detail['candidates'][0]['id'], 'category': 'top', 'color': '藏蓝', 'material': ''}
+        self.assertEqual(self.client.post(url, json={'items': [top, {**top, 'id': str(uuid4())}]}).status_code, 404)
+        self.assertEqual(self.client.get('/api/garments').json(), [])
+        first = self.client.post(url, json={'items': [top]}).json()
+        self.assertEqual(first, self.client.post(url, json={'items': [top]}).json())
+        wardrobe = self.client.get('/api/garments').json()
+        self.assertEqual(len(wardrobe), 1)
+        self.assertEqual(wardrobe[0]['original_url'], upload['original_url'])
+        self.assertEqual(first['garments'][0], wardrobe[0])
+        self.assertEqual((wardrobe[0]['category'], wardrobe[0]['color'], wardrobe[0]['material']), ('top', '藏蓝', None))
+
+    def test_tryon_validation_snapshots_and_concurrent_claim(self):
+        outfit = self.outfit()
+        old_model = self.client.get('/api/models').json()[0]
+        db.import_model('person', '模特', picture('white'))
+        self.assertEqual(old_model, self.client.get('/api/models').json()[0])
+        self.assertEqual(self.client.post('/api/tryons', json={**outfit, 'items': {}}).status_code, 422)
+        wrong_slot = {**outfit, 'items': {'bottom': outfit['items']['shoes']}}
+        self.assertEqual(self.client.post('/api/tryons', json=wrong_slot).status_code, 422)
+        with ThreadPoolExecutor(2) as pool:
+            submits = list(pool.map(lambda _: self.client.post('/api/tryons', json=outfit).json(), range(2)))
+        self.assertEqual(submits[0], submits[1])
+        db.import_model('person', '模特', picture('red'))
+        self.assertNotEqual(self.client.get('/api/models').json()[0]['image_url'], submits[0]['model_url'])
+        with ThreadPoolExecutor(2) as pool:
+            claims = list(pool.map(worker.claim, ['tryons', 'tryons']))
+        self.assertEqual(sum(job is not None for job in claims), 1)
+        job = next(job for job in claims if job)
+        with patch.object(ai, 'try_on', return_value=picture('purple')) as generate:
+            worker.process_tryon(job)
+        self.assertEqual(generate.call_args.args[0], picture('white'))
+        self.assertEqual(set(generate.call_args.args[1]), {'shoes'})
+        result = self.client.get('/api/tryons').json()[0]
+        self.assertEqual(result['status'], 'succeeded')
+        download = self.client.get(result['download_url'])
+        self.assertEqual(download.content, picture('purple'))
+        self.assertIn('attachment', download.headers['Content-Disposition'])
+
+    def test_interrupted_write_and_explicit_retry(self):
+        outfit = self.outfit()
+        previous = self.client.post('/api/tryons', json=outfit).json()
+        job = worker.claim('tryons')
+        worker.dispatch('tryons', job)
+        self.expire()
+        with patch.object(ai, 'try_on', side_effect=AssertionError):
+            worker.run_one('tryons')
+        url = f"/api/tryons/{previous['id']}"
+        self.assertEqual(self.client.get(url).json()['status'], 'uncertain')
+        db.import_model('person', '模特', picture('red'))
+        body = {'operation_key': 'retry-1'}
+        second = self.client.post(url + '/retry', json=body).json()
+        self.assertEqual(second, self.client.post(url + '/retry', json=body).json())
+        self.assertEqual(second['model_url'], previous['model_url'])
+        self.assertEqual(second['items'], previous['items'])
+        job = worker.claim('tryons')
+        worker.dispatch('tryons', job)
+        storage.put(worker.result_key(job), picture('green'), 'image/jpeg')
+        self.expire()
+        with patch.object(ai, 'try_on', side_effect=AssertionError):
+            worker.run_one('tryons')
+        detail = self.client.get(f"/api/tryons/{second['id']}").json()
+        self.assertEqual(detail['status'], 'succeeded')
+        self.assertEqual(self.client.get(detail['result_url']).content, picture('green'))
+
+    def test_poll_recovery_and_failures(self):
+        outfit = self.outfit()
+        first = self.client.post('/api/tryons', json=outfit).json()
+        with patch.dict(os.environ, DASHSCOPE_TRYON_MODE='async'), patch.object(ai, 'submit_try_on', return_value='task-7') as submit:
+            worker.run_one('tryons')
+            for result in (None, ai.UncertainGeneration('request timed out'), picture('green')):
+                self.expire()
+                with patch.object(ai, 'poll_try_on', side_effect=[result]) as poll:
+                    worker.run_one('tryons')
+                    poll.assert_called_once_with('task-7')
+            submit.assert_called_once()
+        self.assertEqual(self.client.get(f"/api/tryons/{first['id']}").json()['status'], 'succeeded')
+        for exc, expected in [(RuntimeError('rejected'), 'failed'), (ai.UncertainGeneration('timeout'), 'uncertain')]:
+            task = self.client.post('/api/tryons', json={**outfit, 'operation_key': expected}).json()
+            with patch.object(ai, 'try_on', side_effect=exc):
+                worker.run_one('tryons')
+            self.assertEqual(self.client.get(f"/api/tryons/{task['id']}").json()['status'], expected)
+
+    def test_failure_keeps_original_and_manual_import(self):
+        source = picture('grey')
+        uploaded = self.upload('auto', data=source)
+        with patch.object(ai, 'recognize', side_effect=ai.ProviderError('识别服务未配置')):
+            worker.run_one('uploads')
+        failed = self.client.get(f"/api/uploads/{uploaded['id']}").json()
+        self.assertEqual((failed['status'], failed['error'], failed['candidates']), ('failed', '识别服务未配置', []))
+        self.assertEqual(self.client.get(failed['original_url']).content, source)
+        outfit = self.outfit()
+        self.assertEqual(self.client.post('/api/tryons', json=outfit).json()['status'], 'queued')
+
+    def test_constraints_and_stale_worker_fencing(self):
+        outfit = self.outfit()
+        task = self.client.post('/api/tryons', json=outfit).json()
+        with self.assertRaises(psycopg.errors.UniqueViolation), db.connect() as conn:
+            conn.execute('''INSERT INTO garments(candidate_id,asset_id,category,color,pattern,material)
+                            SELECT candidate_id,asset_id,category,color,pattern,material FROM garments''')
+        with self.assertRaises(psycopg.errors.UniqueViolation), db.connect() as conn:
+            conn.execute('INSERT INTO tryon_items SELECT * FROM tryon_items')
+        stale = worker.claim('tryons')
+        self.expire()
+        new = worker.claim('tryons')
+        with patch.object(ai, 'try_on', return_value=picture('green')) as generate:
+            worker.process_tryon(stale)
+            generate.assert_not_called()
+            worker.process_tryon(new)
+            generate.assert_called_once()
+        self.assertEqual(self.client.get(f"/api/tryons/{task['id']}").json()['status'], 'succeeded')
+
+    def test_missing_and_corrupt_input_settle_while_transient_reads_can_recover(self):
+        for damage in ('missing', 'corrupt'):
+            upload = self.upload('auto')
+            with db.connect() as conn:
+                key = conn.execute('''SELECT a.object_key FROM assets a JOIN uploads u ON a.id=u.original_id
+                                      WHERE u.id=%s''', (upload['id'],)).fetchone()['object_key']
+            if damage == 'missing':
+                del self.objects[key]
+            else:
+                self.objects[key] = b'invalid'
+            with patch.object(ai, 'recognize', side_effect=AssertionError) as recognize:
+                worker.run_one('uploads')
+                recognize.assert_not_called()
+            self.assertEqual(self.client.get(f"/api/uploads/{upload['id']}").json()['status'], 'failed')
+
+        outfit = self.outfit()
+        task = self.client.post('/api/tryons', json=outfit).json()
+        outage = ClientError({'Error': {'Code': 'ServiceUnavailable'}}, 'GetObject')
+        with patch.object(storage, 'get', side_effect=outage), self.assertRaises(ClientError):
+            worker.run_one('tryons')
+        self.assertEqual(self.client.get(f"/api/tryons/{task['id']}").json()['status'], 'processing')
+        self.expire()
+        with db.connect() as conn:
+            key = conn.execute('''SELECT a.object_key FROM assets a JOIN tryon_items i ON a.id=i.asset_id
+                                  WHERE i.tryon_id=%s''', (task['id'],)).fetchone()['object_key']
+        del self.objects[key]
+        with patch.object(ai, 'try_on', side_effect=AssertionError) as generate:
+            worker.run_one('tryons')
+            generate.assert_not_called()
+        self.assertEqual(self.client.get(f"/api/tryons/{task['id']}").json()['status'], 'failed')

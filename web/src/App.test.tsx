@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import App from './App'
+
+const models = [
+  { id: 'm1', name: '青年女性', image_url: '/a.jpg' },
+  { id: 'm2', name: '青年男性', image_url: '/b.jpg' },
+]
+const garments = [{ id: 'g1', name: '藏蓝衬衫', image_url: '/c.jpg', category: 'top' }]
+const response = (value: unknown) => new Response(JSON.stringify(value))
+const job = { id: 'job1', model_id: 'm1', items: { top: 'g1' }, created_at: '2026-12-07T09:00:00Z' }
+
+function serve(custom: (url: string, init?: RequestInit) => Promise<Response> | Response | undefined) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const result = custom(url, init)
+    if (result) return result
+    if (url === '/api/models') return response(models)
+    if (url === '/api/garments') return response(garments)
+    if (url === '/api/tryons') return response([])
+    throw Error('Unexpected request ' + url)
+  }))
+}
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+test('late result appears in history without changing the new model preview', async () => {
+  let finish!: (r: Response) => void
+  const late = new Promise<Response>(resolve => { finish = resolve })
+  serve((url, init) => url === '/api/tryons' && init?.method === 'POST' ? late : undefined)
+  render(<App />)
+  expect((await screen.findByRole('button', { name: '生成试穿' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
+  fireEvent.click(screen.getByRole('button', { name: '生成试穿' }))
+  fireEvent.click(screen.getByRole('button', { name: '青年男性' }))
+  finish(response({ ...job, status: 'succeeded', result_url: '/result.jpg' }))
+  fireEvent.click(screen.getByRole('button', { name: '试穿历史' }))
+  expect(await screen.findByRole('link', { name: '下载图片' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '关闭历史' }))
+  expect(screen.getByAltText('青年男性全身参考照').getAttribute('src')).toBe('/b.jpg')
+})
+
+test('resending a submission after a network interruption reuses its operation key', async () => {
+  const keys: string[] = []
+  serve((url, init) => {
+    if (url !== '/api/tryons' || init?.method !== 'POST') return
+    keys.push(JSON.parse(String(init.body)).operation_key)
+    if (keys.length === 1) return Promise.reject(Error('连接中断'))
+    return response({ ...job, status: 'failed', error: '供应商拒绝' })
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
+  fireEvent.click(screen.getByRole('button', { name: '生成试穿' }))
+  fireEvent.click(await screen.findByRole('button', { name: '重新提交' }))
+  await screen.findByText('供应商拒绝')
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBeTruthy()
+  expect(keys[1]).toBe(keys[0])
+})
+
+test('only checked candidates with edited tags are saved', async () => {
+  let saved: unknown
+  const upload = { id: 'u1', original_url: '/original.jpg', status: 'ready', candidates: [
+    { id: 'shirt', image_url: '/shirt.jpg', category: 'top', color: '蓝', pattern: '纯色', material: '棉' },
+    { id: 'pants', image_url: '/pants.jpg', category: 'bottom', color: '黑', pattern: '', material: '' },
+  ] }
+  serve((url, init) => {
+    if (url === '/api/uploads' || url === '/api/uploads/u1') return response(upload)
+    if (url === '/api/uploads/u1/confirm') {
+      saved = JSON.parse(String(init?.body))
+      return response({ garments })
+    }
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '上传衣物' }))
+  fireEvent.change(screen.getByLabelText('选择照片'), { target: { files: [new File(['x'], 'test.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(screen.getByRole('button', { name: '识别衣物' }))
+  const first = await screen.findByRole('group', { name: '候选 1' })
+  fireEvent.change(within(first).getByLabelText('颜色'), { target: { value: '藏蓝' } })
+  fireEvent.change(within(first).getByLabelText('材质'), { target: { value: '' } })
+  fireEvent.click(within(screen.getByRole('group', { name: '候选 2' })).getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: '保存 1 件衣物' }))
+  await waitFor(() => expect(saved).toEqual({ items: [{ id: 'shirt', category: 'top', color: '藏蓝', pattern: '纯色', material: '' }] }))
+})
+
+test('explicit retry uses the failed job and preserves its selected items', async () => {
+  let retriedKey: string | undefined
+  serve((url, init) => {
+    if (url === '/api/tryons' && init?.method === 'POST') {
+      return response({ ...job, status: 'uncertain', error: '供应商受理状态未知' })
+    }
+    if (url === '/api/tryons/job1/retry') {
+      retriedKey = JSON.parse(String(init?.body)).operation_key
+      return response({ ...job, id: 'job2', status: 'succeeded', result_url: '/retried.jpg', download_url: '/download' })
+    }
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
+  fireEvent.click(screen.getByRole('button', { name: '生成试穿' }))
+  await screen.findByText('供应商受理状态未知')
+  fireEvent.click(screen.getByRole('button', { name: '重试生成' }))
+  expect((await screen.findByAltText('青年女性试穿效果')).getAttribute('src')).toBe('/retried.jpg')
+  expect(screen.getByRole('button', { name: '藏蓝衬衫' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('link', { name: '下载图片' }).getAttribute('href')).toBe('/download')
+  expect(retriedKey).toBeTruthy()
+})
+
+test('a failed recognition can import the original file manually as shoes', async () => {
+  const modes: string[] = []
+  let category: string | undefined
+  serve((url, init) => {
+    if (url === '/api/uploads') {
+      const form = init?.body as FormData
+      modes.push(String(form.get('mode')))
+      const base = { id: 'u2', original_url: '/shoe.jpg' }
+      if (form.get('mode') === 'auto') return response({ ...base, status: 'failed', candidates: [], error: '识别失败' })
+      return response({ ...base, status: 'ready', candidates: [{ id: 'shoe', image_url: '/shoe.jpg', category: 'top', material: null, color: '', pattern: '' }] })
+    }
+    if (url === '/api/uploads/u2/confirm') {
+      category = JSON.parse(String(init?.body)).items[0].category
+      return response({ garments: [] })
+    }
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '上传衣物' }))
+  fireEvent.change(screen.getByLabelText('选择照片'), { target: { files: [new File(['x'], 'shoe.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(screen.getByRole('button', { name: '识别衣物' }))
+  fireEvent.click(await screen.findByRole('button', { name: '用原图手动导入' }))
+  fireEvent.change(await screen.findByLabelText('类别'), { target: { value: 'shoes' } })
+  fireEvent.click(screen.getByRole('button', { name: '保存 1 件衣物' }))
+  await waitFor(() => expect(category).toBe('shoes'))
+  expect(modes).toEqual(['auto', 'manual'])
+})
+
+test('saved garments keep a link to their uploaded source photograph', async () => {
+  serve(url => url === '/api/garments' ? response([{ ...garments[0], original_url: '/source.jpg' }]) : undefined)
+  render(<App />)
+  expect((await screen.findByRole('link', { name: '藏蓝衬衫：查看原图' })).getAttribute('href')).toBe('/source.jpg')
+})

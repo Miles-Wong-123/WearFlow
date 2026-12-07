@@ -1,0 +1,13 @@
+*
+!app/
+!app/**
+!requirements.txt
+!requirements.lock
+!tools/
+!tools/**
+!web/
+!web/**
+web/node_modules
+web/dist
+**/__pycache__
+**/.env

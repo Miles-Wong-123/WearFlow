@@ -1,0 +1,75 @@
+CREATE TABLE IF NOT EXISTS assets (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    object_key text NOT NULL UNIQUE,
+    content_type text NOT NULL,
+    size_bytes bigint NOT NULL CHECK (size_bytes > 0),
+    sha256 text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS models (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    asset_id uuid NOT NULL REFERENCES assets,
+    thumbnail_id uuid NOT NULL REFERENCES assets,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS uploads (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    original_id uuid NOT NULL REFERENCES assets,
+    mode text NOT NULL CHECK (mode IN ('manual','auto')),
+    status text NOT NULL CHECK (status IN ('queued','processing','ready','failed','uncertain')),
+    error text,
+    lease_owner uuid,
+    lease_until timestamptz,
+    dispatched boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS candidates (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    upload_id uuid NOT NULL REFERENCES uploads,
+    asset_id uuid NOT NULL REFERENCES assets,
+    ordinal integer NOT NULL,
+    bbox jsonb,
+    category text NOT NULL CHECK (category IN ('top','bottom','shoes')),
+    color text NOT NULL DEFAULT '',
+    pattern text NOT NULL DEFAULT '',
+    material text,
+    UNIQUE (upload_id, ordinal)
+);
+CREATE TABLE IF NOT EXISTS garments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    candidate_id uuid NOT NULL UNIQUE REFERENCES candidates,
+    asset_id uuid NOT NULL REFERENCES assets,
+    category text NOT NULL CHECK (category IN ('top','bottom','shoes')),
+    color text NOT NULL,
+    pattern text NOT NULL,
+    material text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS tryons (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    operation_key text NOT NULL UNIQUE,
+    retry_of uuid REFERENCES tryons,
+    model_id text NOT NULL REFERENCES models,
+    model_asset_id uuid NOT NULL REFERENCES assets,
+    generation_model text NOT NULL,
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','processing','succeeded','failed','uncertain')),
+    result_id uuid REFERENCES assets,
+    error text,
+    lease_owner uuid,
+    lease_until timestamptz,
+    dispatched boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((status = 'succeeded') = (result_id IS NOT NULL))
+);
+ALTER TABLE tryons ADD COLUMN IF NOT EXISTS provider_task_id text;
+ALTER TABLE tryons ADD COLUMN IF NOT EXISTS poll_deadline timestamptz;
+CREATE TABLE IF NOT EXISTS tryon_items (
+    tryon_id uuid NOT NULL REFERENCES tryons,
+    category text NOT NULL CHECK (category IN ('top','bottom','shoes')),
+    garment_id uuid NOT NULL REFERENCES garments,
+    asset_id uuid NOT NULL REFERENCES assets,
+    PRIMARY KEY (tryon_id, category)
+);
+CREATE INDEX IF NOT EXISTS upload_queue ON uploads (created_at) WHERE status IN ('queued','processing');
+CREATE INDEX IF NOT EXISTS tryon_queue ON tryons (created_at) WHERE status IN ('queued','processing');
