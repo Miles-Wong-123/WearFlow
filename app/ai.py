@@ -22,6 +22,8 @@ from urllib.parse import urlsplit
 import httpx
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
+from app import prompts
+
 LOG = logging.getLogger(__name__)
 SLOTS = ("top", "bottom", "shoes")
 MULTIMODAL_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
@@ -264,13 +266,7 @@ def _box(value, maximum):
 
 def recognize(image: bytes) -> list[dict]:
     model = os.environ.get("DASHSCOPE_VISION_MODEL") or "qwen3-vl-plus"
-    instruction = (
-        "Identify each visible garment in the photo, including worn clothes. Eligible categories "
-        "are top, bottom and shoes. Treat a pair of shoes as one item. Skip accessories. "
-        f"Return ONLY a JSON array of up to {MAX_CANDIDATES} objects; [] if none. Each object has "
-        "category (top/bottom/shoes), color, pattern, material (short Chinese strings; empty string "
-        "when uncertain), and bbox [x_min,y_min,x_max,y_max] as integers normalized from 0 to 999."
-    )
+    instruction = prompts.recognize_garments(MAX_CANDIDATES)
     payload = _payload(model, [_reference(_load_image(image)), {"text": instruction}],
                        {"enable_thinking": False, "result_format": "message", "max_tokens": 3000})
     result = _provider_request("POST", MULTIMODAL_PATH, payload=payload)
@@ -310,10 +306,7 @@ def extract(image: bytes, candidate: dict) -> bytes:
                          math.floor(max(0, top-dy) * source.height),
                          math.ceil(min(1, right+dx) * source.width),
                          math.ceil(min(1, bottom+dy) * source.height)))
-    prompt = (f"Extract only the centered {candidate['category']} garment (both shoes if a pair) from "
-              "the reference photograph. Reproduce it as an isolated flat-lay product photograph "
-              "on a solid white background. Preserve its real color, pattern, silhouette, fabric "
-              "details and proportions. Remove the person, hanger, unrelated clothes and surroundings.")
+    prompt = prompts.extract_garment(candidate["category"])
     payload = _generation_payload(_image_model(), [_reference(focus), {"text": prompt}], "1024*1024")
     return _result_jpeg(_provider_request("POST", MULTIMODAL_PATH, payload=payload, billed=True))
 
@@ -337,19 +330,12 @@ def _try_on_payload(model, items, image_model, *, asynchronous=False):
     ordered = [(slot, items[slot]) for slot in SLOTS if slot in items]
     content = [_reference(_load_image(model))]
     direct_four = image_model in {"qwen-image-2.1-pro", "qwen-image-2.1-turbo"}
-    if len(ordered) == 3 and not direct_four:
+    garment_sheet = len(ordered) == 3 and not direct_four
+    if garment_sheet:
         content.append(_reference(_garment_sheet(ordered)))
-        bindings = "Image 2 is a garment sheet, left to right: TOP, BOTTOM, SHOES. Use each labeled garment."
     else:
-        bindings = " ".join(f"Image {n} supplies the {slot}." for n, (slot, _) in enumerate(ordered, 2))
         content.extend(_reference(_load_image(data)) for _, data in ordered)
-    instruction = (
-        "Edit image 1, the full-length model photograph. " + bindings + " Replace only these slots: "
-        + ", ".join(slot for slot, _ in ordered) + ". Keep clothing in every unselected slot, "
-        "identity, face, age, body proportions, pose, framing, hair, background and light identical "
-        "to image 1. Preserve each garment's exact pattern, color, cut and footwear shape, fitted "
-        "naturally to the model. Output one realistic full-body photograph, head to toe. No labels or panels."
-    )
+    instruction = prompts.try_on([slot for slot, _ in ordered], garment_sheet=garment_sheet)
     content.append({"text": instruction})
     return _generation_payload(image_model, content, "1024*1536", asynchronous=asynchronous)
 

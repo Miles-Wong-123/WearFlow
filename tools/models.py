@@ -2,6 +2,8 @@
 import argparse
 from pathlib import Path
 
+from app import prompts
+
 CATALOG = [
     ("child", "幼儿", "一名四岁儿童"),
     ("boy", "男孩", "一名八岁男孩"),
@@ -31,11 +33,7 @@ def main():
                 print(f"Keeping {path.name}")
                 continue
             from app.ai import generate_model
-            image = generate_model(
-                f"服装目录的逼真摄影。{subject}，穿合身素色浅灰短袖T恤、深蓝长裤、白色平底鞋。"
-                "在统一暖灰色摄影棚自然站立，正面朝镜头，手臂与躯干稍有间隙，光线均匀。"
-                "竖幅全身照片，完整保留头部和两只鞋子，背景留少量空白，无道具、无文字。"
-            )
+            image = generate_model(prompts.model_reference(subject))
             temporary = path.with_suffix(".tmp")
             temporary.write_bytes(image)
             temporary.replace(path)
