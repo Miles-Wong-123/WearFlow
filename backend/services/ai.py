@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import httpx
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
-from app import prompts
+from backend.services import prompts
 
 LOG = logging.getLogger(__name__)
 SLOTS = ("top", "bottom", "shoes")

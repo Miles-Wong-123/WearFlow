@@ -7,7 +7,7 @@ import os
 import sys
 import tarfile
 
-from app import storage
+from backend.core import storage
 
 
 def append(archive, name, payload):
@@ -17,7 +17,7 @@ def append(archive, name, payload):
 
 
 def verify_assets():
-    from app import db
+    from backend.core import db
     bucket = os.environ["S3_BUCKET"]
     with db.connect() as conn:
         for row in conn.execute("SELECT object_key, size_bytes, sha256 FROM assets"):

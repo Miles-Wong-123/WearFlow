@@ -4,14 +4,24 @@
 
 ## 从哪里看代码
 
-[提示词](app/prompts.py)集中定义识别衣物、生成白底单品图、模特试穿和预制模特照四个环节。[后台流程](app/worker.py)决定调用顺序，[千问接口](app/ai.py)负责整理图片、发送请求和校验响应。网页操作从 [应用接口](app/api.py) 进入。图片文件存放在 SeaweedFS，衣橱标签、参考图关联和任务状态存放在 PostgreSQL。
+| 目录或文件 | 用途 |
+| --- | --- |
+| [frontend/src/](frontend/src/) | 网页和交互，从 App.tsx 进入 |
+| [backend/main.py](backend/main.py) | 后端启动入口，挂载接口与网页 |
+| [backend/api/v1/](backend/api/v1/) | 网页调用的接口。uploads.py 负责上传与确认，garments.py 负责衣橱，tryons.py 负责试穿与历史 |
+| [backend/services/](backend/services/) | [提示词](backend/services/prompts.py)和[千问图像服务](backend/services/ai.py) |
+| [backend/core/](backend/core/) | PostgreSQL 数据结构、数据库连接与 SeaweedFS 图片存储 |
+| [backend/worker.py](backend/worker.py) | 在后台执行衣物识别、单品提取和试穿生成 |
+| [scripts/](scripts/) | 本地配置、导入模特、模型测试和备份恢复 |
+
+新客户端使用 `/api/v1`，例如 `GET /api/v1/garments`。已有的 `/api` 路径仍可访问。
 
 ## 在 Mac 启动
 
 需要 Docker Desktop、Docker Compose 和 Python 3。进入仓库后运行：
 
 ```sh
-python3 tools/setup.py
+python3 scripts/setup.py
 docker compose up --build -d
 ```
 
@@ -25,8 +35,8 @@ docker compose up --build -d
 
 ```sh
 mkdir -p .runtime/models
-docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/.runtime/models:/photos" web python -m tools.models generate /photos
-docker compose run --rm -v "$PWD/.runtime/models:/photos" web python -m tools.models import /photos
+docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/.runtime/models:/photos" web python -m scripts.models generate /photos
+docker compose run --rm -v "$PWD/.runtime/models:/photos" web python -m scripts.models import /photos
 ```
 
 生成会按缺少的文件调用模型并产生费用。有现成照片可直接执行导入。生成或导入命令末尾加 `--only young-woman` 可先用一张照片走通流程。每次试穿都使用选定的原始参考图。
@@ -37,15 +47,15 @@ docker compose run --rm -v "$PWD/.runtime/models:/photos" web python -m tools.mo
 
 ## 迁移衣橱
 
-在源机仓库运行 `python3 tools/snapshot.py backup backups/wardrobe-01`。备份过程暂停网页写入，等待任务结束，再导出数据库和含校验值的图片包。命令完成后恢复本地服务。迁移期间保留源端持久卷，并避免两端同时接受新的上传。
+在源机仓库运行 `python3 scripts/snapshot.py backup backups/wardrobe-01`。备份过程暂停网页写入，等待任务结束，再导出数据库和含校验值的图片包。命令完成后恢复本地服务。迁移期间保留源端持久卷，并避免两端同时接受新的上传。
 
 把备份目录复制到目标机，在新的私有 Compose 项目中配置环境并执行：
 
 ```sh
-python3 tools/setup.py
+python3 scripts/setup.py
 docker compose build
 docker compose up -d --wait db storage
-python3 tools/snapshot.py restore backups/wardrobe-01
+python3 scripts/snapshot.py restore backups/wardrobe-01
 ```
 
 恢复要求目标数据库和存储桶为空。验收时打开一件旧单品、下载一次历史试穿、生成一套新搭配，再切换入口。切换前失败可继续使用源机；目标机已有新增资料时先保留增量备份再回切。

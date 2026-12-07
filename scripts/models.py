@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from app import prompts
+from backend.services import prompts
 
 CATALOG = [
     ("child", "幼儿", "一名四岁儿童"),
@@ -32,13 +32,13 @@ def main():
             if path.exists():
                 print(f"Keeping {path.name}")
                 continue
-            from app.ai import generate_model
+            from backend.services.ai import generate_model
             image = generate_model(prompts.model_reference(subject))
             temporary = path.with_suffix(".tmp")
             temporary.write_bytes(image)
             temporary.replace(path)
         else:
-            from app.db import import_model
+            from backend.core.db import import_model
             import_model(slug, name, path.read_bytes())
         print(f"{args.action}: {name}")
 

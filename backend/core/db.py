@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from app import storage
+from backend.core import storage
 
 
 def connect():

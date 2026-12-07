@@ -35,11 +35,11 @@ def backup(target):
                 raise SystemExit("Pending jobs did not drain in ten minutes. Backup aborted.")
             time.sleep(2)
         compose("stop", "worker")
-        compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "tools.objects", "verify")
+        compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "scripts.objects", "verify")
         with (target / "database.dump").open("wb") as out:
             compose("exec", "-T", "db", "pg_dump", "-Fc", "-U", "wearflow", "wearflow", stdout=out)
         with (target / "images.tar.gz").open("wb") as out:
-            compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "tools.objects", "export", stdout=out)
+            compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "scripts.objects", "export", stdout=out)
         files = ["database.dump", "images.tar.gz"]
         (target / "checksums.json").write_text(json.dumps({f: digest(target / f) for f in files}))
     finally:
@@ -57,11 +57,11 @@ def restore(source):
     if sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") != "0":
         raise SystemExit("Restore requires an empty destination database.")
     with (source / "images.tar.gz").open("rb") as src:
-        compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "tools.objects", "restore", stdin=src)
+        compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "scripts.objects", "restore", stdin=src)
     with (source / "database.dump").open("rb") as src:
         compose("exec", "-T", "db", "pg_restore", "--single-transaction", "--no-owner",
                 "-U", "wearflow", "-d", "wearflow", stdin=src)
-    compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "tools.objects", "verify")
+    compose("run", "--rm", "-T", "--no-deps", "web", "python", "-m", "scripts.objects", "verify")
     compose("up", "-d", "web", "worker")
 
 

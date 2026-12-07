@@ -20,13 +20,13 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health',timeout=3)"]
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health',timeout=3)"]
       interval: 8s
       timeout: 5s
       retries: 15
   worker:
     <<: *app
-    command: ["python","-m","app.worker"]
+    command: ["python","-m","backend.worker"]
   db:
     image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
     environment:

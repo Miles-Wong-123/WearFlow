@@ -6,7 +6,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from app import ai
+from backend.services import ai
 
 
 def photo(color="white", size=(72, 108)):
@@ -239,7 +239,7 @@ def test_async_poll_classifies_terminal_status(call, status, uncertain):
     ("qwen-image-2.1-pro", {"image_count": 1, "width": 1024, "height": 1536}),
 ])
 def test_probe_reports_inputs_and_actual_provider_usage(call, tmp_path, monkeypatch, model, usage):
-    from tools.probe_ai import main
+    from scripts.probe_ai import main
     monkeypatch.setenv("DASHSCOPE_IMAGE_MODEL", model)
     reference = tmp_path / "full.png"
     top = tmp_path / "top.png"

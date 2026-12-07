@@ -56,7 +56,7 @@ export function pending(status: string) {
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch('/api' + path, options)
+  const response = await fetch('/api/v1' + path, options)
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
     const reason = typeof detail?.detail === 'string' ? detail.detail : detail?.error

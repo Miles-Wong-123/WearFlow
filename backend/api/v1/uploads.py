@@ -1,0 +1,93 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from backend.core import db
+from .common import Category, asset_url, require_row
+from .garments import garment
+
+router = APIRouter()
+
+
+Label = Annotated[str, Field(max_length=120)]
+MAX_UPLOAD = 20 * 1024 * 1024
+
+
+def upload_details(conn, upload_id):
+    row = require_row(conn.execute('SELECT * FROM uploads WHERE id=%s', (upload_id,)).fetchone(),
+                      '上传记录不存在')
+    candidates = conn.execute('''SELECT c.*, g.id IS NOT NULL AS confirmed FROM candidates c
+                                 LEFT JOIN garments g ON g.candidate_id=c.id WHERE c.upload_id=%s
+                                 ORDER BY c.ordinal''', (upload_id,))
+    return {'id': row['id'], 'status': row['status'], 'mode': row['mode'], 'error': row['error'],
+            'created_at': row['created_at'], 'completed_items': row['completed_items'],
+            'total_items': row['total_items'], 'original_url': asset_url(row['original_id']), 'candidates': [
+                {**{k: candidate[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'confirmed')},
+                 'image_url': asset_url(candidate['asset_id'])} for candidate in candidates]}
+
+
+@router.post('/uploads', status_code=201)
+def upload(file: Annotated[UploadFile, File()], mode: Annotated[Literal['auto', 'manual'], Form()] = 'auto'):
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, '图片超过 20 MiB')
+    try:
+        mime, image = db.decode_image(data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with db.connect() as conn:
+        original_id = db.save_asset(conn, data, mime, 'uploads')
+        status = 'ready' if mode == 'manual' else 'queued'
+        row = conn.execute('''INSERT INTO uploads(original_id,mode,status) VALUES (%s,%s,%s) RETURNING id''',
+                           (original_id, mode, status)).fetchone()
+        if mode == 'manual':
+            asset_id = db.save_asset(conn, db.jpeg(image), 'image/jpeg', 'candidates')
+            conn.execute('''INSERT INTO candidates(upload_id,asset_id,ordinal,category) VALUES (%s,%s,0,'top')''',
+                         (row['id'], asset_id))
+        return upload_details(conn, row['id'])
+
+
+@router.get('/uploads/{upload_id}')
+def get_upload(upload_id: UUID):
+    with db.connect() as conn:
+        return upload_details(conn, upload_id)
+
+
+class CandidateEdit(BaseModel):
+    id: UUID
+    category: Category
+    color: Label = ''
+    pattern: Label = ''
+    material: Label | None = None
+
+
+class Confirmation(BaseModel):
+    items: list[CandidateEdit] = Field(min_length=1, max_length=64)
+
+
+@router.post('/uploads/{upload_id}/confirm')
+def confirm(upload_id: UUID, body: Confirmation):
+    if len({item.id for item in body.items}) != len(body.items):
+        raise HTTPException(422, '请勿重复选择同一件候选衣物')
+    with db.connect() as conn:
+        upload_row = require_row(conn.execute('SELECT status,original_id FROM uploads WHERE id=%s FOR UPDATE',
+                                              (upload_id,)).fetchone(), '上传记录不存在')
+        if upload_row['status'] != 'ready':
+            raise HTTPException(409, '候选衣物尚不能入库')
+        saved = []
+        for item in body.items:
+            candidate = require_row(conn.execute('SELECT asset_id FROM candidates WHERE id=%s AND upload_id=%s',
+                                                  (item.id, upload_id)).fetchone(), '该照片无此候选衣物')
+            values = (item.category, item.color.strip(), item.pattern.strip(), (item.material or '').strip() or None)
+            row = conn.execute('''INSERT INTO garments(candidate_id,asset_id,category,color,pattern,material)
+                                  VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (candidate_id) DO NOTHING RETURNING *''',
+                               (item.id, candidate['asset_id'], *values)).fetchone()
+            if row:
+                conn.execute('UPDATE candidates SET category=%s,color=%s,pattern=%s,material=%s WHERE id=%s',
+                             (*values, item.id))
+            else:
+                row = conn.execute('SELECT * FROM garments WHERE candidate_id=%s', (item.id,)).fetchone()
+            saved.append(garment({**row, 'original_id': upload_row['original_id'], 'upload_id': upload_id}))
+        return {'garments': saved}

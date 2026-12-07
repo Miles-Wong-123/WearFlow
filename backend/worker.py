@@ -14,7 +14,8 @@ from botocore.exceptions import ClientError
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from app import ai, db, storage
+from backend.core import db, storage
+from backend.services import ai
 
 log = logging.getLogger(__name__)
 LEASE_SECONDS = 90

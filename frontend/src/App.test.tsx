@@ -15,9 +15,9 @@ function serve(custom: (url: string, init?: RequestInit) => Promise<Response> | 
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const result = custom(url, init)
     if (result) return result
-    if (url === '/api/models') return response(models)
-    if (url === '/api/garments') return response(garments)
-    if (url === '/api/tryons') return response([])
+    if (url === '/api/v1/models') return response(models)
+    if (url === '/api/v1/garments') return response(garments)
+    if (url === '/api/v1/tryons') return response([])
     throw Error('Unexpected request ' + url)
   }))
 }
@@ -31,7 +31,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 test('late result appears in history without changing the new model preview', async () => {
   let finish!: (r: Response) => void
   const late = new Promise<Response>(resolve => { finish = resolve })
-  serve((url, init) => url === '/api/tryons' && init?.method === 'POST' ? late : undefined)
+  serve((url, init) => url === '/api/v1/tryons' && init?.method === 'POST' ? late : undefined)
   render(<App />)
   expect((await screen.findByRole('button', { name: '生成试穿' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
@@ -47,7 +47,7 @@ test('late result appears in history without changing the new model preview', as
 test('resending a submission after a network interruption reuses its operation key', async () => {
   const keys: string[] = []
   serve((url, init) => {
-    if (url !== '/api/tryons' || init?.method !== 'POST') return
+    if (url !== '/api/v1/tryons' || init?.method !== 'POST') return
     keys.push(JSON.parse(String(init.body)).operation_key)
     if (keys.length === 1) return Promise.reject(Error('连接中断'))
     return response({ ...job, status: 'failed', error: '供应商拒绝' })
@@ -69,8 +69,8 @@ test('only checked candidates with edited tags are saved', async () => {
     { id: 'pants', image_url: '/pants.jpg', category: 'bottom', color: '黑', pattern: '', material: '' },
   ] }
   serve((url, init) => {
-    if (url === '/api/uploads' || url === '/api/uploads/u1') return response(upload)
-    if (url === '/api/uploads/u1/confirm') {
+    if (url === '/api/v1/uploads' || url === '/api/v1/uploads/u1') return response(upload)
+    if (url === '/api/v1/uploads/u1/confirm') {
       saved = JSON.parse(String(init?.body))
       return response({ garments })
     }
@@ -90,10 +90,10 @@ test('only checked candidates with edited tags are saved', async () => {
 test('explicit retry uses the failed job and preserves its selected items', async () => {
   let retriedKey: string | undefined
   serve((url, init) => {
-    if (url === '/api/tryons' && init?.method === 'POST') {
+    if (url === '/api/v1/tryons' && init?.method === 'POST') {
       return response({ ...job, status: 'uncertain', error: '供应商受理状态未知' })
     }
-    if (url === '/api/tryons/job1/retry') {
+    if (url === '/api/v1/tryons/job1/retry') {
       retriedKey = JSON.parse(String(init?.body)).operation_key
       return response({ ...job, id: 'job2', status: 'succeeded', result_url: '/retried.jpg', download_url: '/download' })
     }
@@ -113,14 +113,14 @@ test('a failed recognition can import the original file manually as shoes', asyn
   const modes: string[] = []
   let category: string | undefined
   serve((url, init) => {
-    if (url === '/api/uploads') {
+    if (url === '/api/v1/uploads') {
       const form = init?.body as FormData
       modes.push(String(form.get('mode')))
       const base = { id: 'u2', original_url: '/shoe.jpg' }
       if (form.get('mode') === 'auto') return response({ ...base, status: 'failed', candidates: [], error: '识别失败' })
       return response({ ...base, status: 'ready', candidates: [{ id: 'shoe', image_url: '/shoe.jpg', category: 'top', material: null, color: '', pattern: '' }] })
     }
-    if (url === '/api/uploads/u2/confirm') {
+    if (url === '/api/v1/uploads/u2/confirm') {
       category = JSON.parse(String(init?.body)).items[0].category
       return response({ garments: [] })
     }
@@ -137,7 +137,7 @@ test('a failed recognition can import the original file manually as shoes', asyn
 })
 
 test('saved garments keep a link to their uploaded source photograph', async () => {
-  serve(url => url === '/api/garments' ? response([{ ...garments[0], original_url: '/source.jpg' }]) : undefined)
+  serve(url => url === '/api/v1/garments' ? response([{ ...garments[0], original_url: '/source.jpg' }]) : undefined)
   render(<App />)
   expect((await screen.findByRole('link', { name: '藏蓝衬衫：查看原图' })).getAttribute('href')).toBe('/source.jpg')
 })
@@ -145,7 +145,7 @@ test('saved garments keep a link to their uploaded source photograph', async () 
 test('a processing upload shows actual garment count and survives closing its dialog', async () => {
   const upload = { id: 'u7', original_url: '/image.jpg', status: 'processing', created_at: new Date().toISOString(),
     total_items: 3, completed_items: 1, candidates: [] }
-  serve(url => url.startsWith('/api/uploads') ? response(upload) : undefined)
+  serve(url => url.startsWith('/api/v1/uploads') ? response(upload) : undefined)
   render(<App />)
   fireEvent.click(await screen.findByRole('button', {name: '上传衣物'}))
   fireEvent.change(screen.getByLabelText('选择照片'), {target: {files: [new File(['photo'], 'outfit.jpg', {type: 'image/jpeg'})]}})

@@ -1,8 +1,8 @@
 """Run one paid, synchronous provider probe and retain a local visual comparison.
 
-python -m tools.probe_ai --out .runtime/probe-top try-on --model person.jpg --top shirt.jpg
-python -m tools.probe_ai --out .runtime/probe-full try-on --model person.jpg --top shirt.jpg --bottom pants.jpg --shoes shoes.jpg
-python -m tools.probe_ai --out .runtime/probe-recognize recognize --source outfit.jpg
+python -m scripts.probe_ai --out .runtime/probe-top try-on --model person.jpg --top shirt.jpg
+python -m scripts.probe_ai --out .runtime/probe-full try-on --model person.jpg --top shirt.jpg --bottom pants.jpg --shoes shoes.jpg
+python -m scripts.probe_ai --out .runtime/probe-recognize recognize --source outfit.jpg
 """
 import argparse
 import hashlib
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from app import ai
+from backend.services import ai
 
 
 class _Measurements(logging.Handler):
