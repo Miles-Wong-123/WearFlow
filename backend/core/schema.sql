@@ -97,3 +97,10 @@ CREATE TABLE IF NOT EXISTS preview_layers (
     error text,
     UNIQUE(model_id,model_asset_id,garment_id,garment_asset_id,category)
 );
+
+ALTER TABLE tryons ADD COLUMN IF NOT EXISTS throttle_retries integer NOT NULL DEFAULT 0;
+-- Recover preview jobs explicitly rejected during submission on the previous release.
+UPDATE tryons t SET status='queued', dispatched=false, error=NULL, throttle_retries=1, lease_until=NULL
+WHERE t.status='failed' AND t.provider_task_id IS NULL AND t.throttle_retries=0
+  AND t.error='千问请求未成功（HTTP 429）。请核对地域、模型和账户配置。'
+  AND EXISTS (SELECT 1 FROM preview_layers l WHERE l.source_id=t.id AND l.layer_asset_id IS NULL);

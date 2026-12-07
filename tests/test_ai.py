@@ -261,3 +261,12 @@ def test_probe_reports_inputs_and_actual_provider_usage(call, tmp_path, monkeypa
     assert report["status"] == "success"
     check_jpeg((output / "comparison.jpg").read_bytes())
     assert "test-credential" not in (output / "report.json").read_text()
+
+
+def test_submission_throttle_preserves_retry_delay_but_poll_does_not_redispatch(call):
+    call(lambda _: httpx.Response(429, headers={'Retry-After':'75'}))
+    with pytest.raises(ai.RateLimited) as exc:
+        ai.submit_try_on(photo(), {'top':photo()})
+    assert exc.value.retry_after == 75
+    with pytest.raises(ai.UncertainGeneration):
+        ai.poll_try_on('test-job')

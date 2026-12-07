@@ -62,6 +62,16 @@ class ProviderError(RuntimeError):
     """Safe to display to users without upstream request data or signed URLs."""
 
 
+THROTTLE_EXHAUSTED = '千问持续限流，请稍后重新准备。'
+
+
+class RateLimited(ProviderError):
+    """The provider explicitly declined a generation request before accepting it."""
+    def __init__(self, retry_after=0):
+        super().__init__("千问暂时限制生成频率，请稍后再试。")
+        self.retry_after = retry_after
+
+
 class UncertainGeneration(ProviderError):
     """The provider may have accepted or completed this request."""
 
@@ -150,6 +160,10 @@ def _provider_request(method, path, *, payload=None, asynchronous=False, billed=
         with httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0, write=45.0),
                           trust_env=False, follow_redirects=False) as client:
             with client.stream(method, origin + path, headers=headers, json=payload) as response:
+                if response.status_code == 429 and billed and not polling:
+                    delay = response.headers.get('Retry-After', '')
+                    seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay) <= 8 else 0
+                    raise RateLimited(seconds)
                 if response.status_code >= 500 or response.status_code == 408:
                     exc = UncertainGeneration if ambiguous else ProviderError
                     raise exc(f"千问暂时不可用（HTTP {response.status_code}）。")

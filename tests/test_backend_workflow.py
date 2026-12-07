@@ -327,3 +327,47 @@ class BackendWorkflow(unittest.TestCase):
         self.assertEqual(self.client.post(url, json=body).status_code, 200)
         with db.connect() as conn:
             self.assertEqual(conn.execute('SELECT model_id FROM preview_layers').fetchall(), [{'model_id':'young-woman'}])
+
+    def test_inflight_tryons_limit_new_jobs_but_allow_polling(self):
+        for _ in range(3):
+            self.client.post('/api/v1/tryons', json=self.outfit()).raise_for_status()
+        with ThreadPoolExecutor(3) as pool:
+            jobs = [j for j in pool.map(worker.claim, ['tryons'] * 3) if j]
+        self.assertEqual(len(jobs), 2)
+        self.expire()
+        self.assertIn(worker.claim('tryons')['id'], {j['id'] for j in jobs})
+
+    def test_provider_throttle_delays_same_job_without_resubmitting_early(self):
+        self.client.post('/api/v1/tryons', json=self.outfit()).raise_for_status()
+        job = worker.claim('tryons')
+        with patch.object(ai, 'try_on', side_effect=ai.RateLimited(80)):
+            worker.process_tryon(job)
+        self.assertIsNone(worker.claim('tryons'))
+        with db.connect() as conn:
+            row = conn.execute("""SELECT status,dispatched,throttle_retries,lease_until > now()+interval '75 seconds' AS delayed
+                                  FROM tryons WHERE id=%s""", (job['id'],)).fetchone()
+            self.assertEqual(row, {'status':'queued','dispatched':False,'throttle_retries':1,'delayed':True})
+            conn.execute('UPDATE tryons SET lease_until=now() WHERE id=%s', (job['id'],))
+        with patch.object(ai, 'try_on', return_value=picture()) as generate:
+            self.assertTrue(worker.run_one('tryons'))
+            generate.assert_called_once()
+        self.assertEqual(self.client.get('/api/v1/tryons').json()[0]['status'], 'succeeded')
+
+    def test_recover_preview_submission_rejected_on_previous_release(self):
+        outfit = self.outfit()
+        args = {'model_id': outfit['model_id'], 'garment_id': outfit['items']['shoes']}
+        layer = self.client.post('/api/v1/preview-layers', json=args).json()
+        job = worker.claim('tryons')
+        worker.finish_error('tryons', job, 'failed', '千问请求未成功（HTTP 429）。请核对地域、模型和账户配置。')
+        db.migrate()
+        url = '/api/v1/preview-layers/' + layer['id']
+        self.assertTrue(self.client.get(url).json()['throttled'])
+        resumed = worker.claim('tryons')
+        self.assertEqual(resumed['id'], job['id'])
+        self.assertFalse(resumed['dispatched'])
+        worker.finish_error('tryons', resumed, 'failed', ai.THROTTLE_EXHAUSTED)
+        self.assertTrue(self.client.get(url).json()['can_retry'])
+        for _ in range(2):
+            self.assertEqual(self.client.post(url+'/retry').json()['status'], 'queued')
+        self.assertEqual(worker.claim('tryons')['id'], job['id'])
+        self.assertIsNone(worker.claim('tryons'))

@@ -5,6 +5,8 @@ interface Layer {
   id: string
   status: 'queued' | 'processing' | 'ready' | 'failed' | 'uncertain'
   image_url: string | null
+  throttled?: boolean
+  can_retry?: boolean
   error?: string
 }
 
@@ -49,9 +51,23 @@ export function PreviewLayer({ model, garment }: { model: Model; garment: Garmen
   if (layer?.status === 'ready' && layer.image_url) {
     return <img className="garment-layer" src={layer.image_url} alt={garment.name + '快速预览'}/>
   }
+  async function retryThrottled() {
+    if (!layer?.can_retry) return
+    try {
+      setLayer(await request<Layer>('/preview-layers/' + layer.id + '/retry', { method: 'POST' }))
+      setFailure('')
+      setAttempt(n => n + 1)
+    } catch (err) {
+      setFailure(message(err))
+    }
+  }
   const unavailable = failure || layer?.status === 'failed' || layer?.status === 'uncertain'
+  let note = '首次预览准备中…'
+  if (layer?.status === 'queued') note = layer.throttled ? '千问限流，稍后自动重试' : '预览排队中…'
+  if (unavailable) note = layer?.can_retry ? '千问限流，尚未准备好' : '预览暂不可用，可生成精细图'
   return <span role="status" className={'layer-status ' + garment.category} title={failure || layer?.error}>
-    {categories[garment.category]}{unavailable ? '预览暂不可用，可生成精细图' : '预览准备中…'}
+    {categories[garment.category]} · {note}
+    {layer?.can_retry && <button className="plain" onClick={() => void retryThrottled()}>重新准备</button>}
     {failure && <button className="plain" onClick={() => { setFailure(''); setAttempt(n => n+1) }}>重新查询</button>}
   </span>
 }

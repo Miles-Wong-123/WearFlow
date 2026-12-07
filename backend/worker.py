@@ -28,11 +28,18 @@ def query_for(table, statement):
 
 def claim(table):
     with db.connect() as conn:
+        capacity = True
+        if table == 'tryons':
+            # Count remote jobs between polls too. Coordinate claimers across worker processes.
+            conn.execute('SELECT pg_advisory_xact_lock(730244018)')
+            capacity = conn.execute("SELECT count(*) < 2 AS available FROM tryons WHERE status='processing'").fetchone()['available']
         return conn.execute(query_for(table, '''WITH next AS (
-                SELECT id FROM {table} WHERE status='queued' OR (status='processing' AND lease_until <= now())
-                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+                SELECT id FROM {table}
+                WHERE (status='queued' AND %s AND (lease_until IS NULL OR lease_until <= now()))
+                   OR (status='processing' AND lease_until <= now())
+                ORDER BY (status='processing') DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
             UPDATE {table} j SET status='processing', lease_owner=%s, lease_until=now()+%s*interval '1 second'
-            FROM next WHERE j.id=next.id RETURNING j.*'''), (uuid4(), LEASE_SECONDS)).fetchone()
+            FROM next WHERE j.id=next.id RETURNING j.*'''), (capacity, uuid4(), LEASE_SECONDS)).fetchone()
 
 
 def update_owned(table, job, assignments, *values):
@@ -218,6 +225,15 @@ def process_tryon(job):
             data = None
         else:
             data = ai.try_on(model, items, image_model=job['generation_model'])
+    except ai.RateLimited as exc:
+        retries = job['throttle_retries']
+        if retries >= 4:
+            finish_error('tryons', job, 'failed', ai.THROTTLE_EXHAUSTED)
+        else:
+            delay = max(15 * 2**retries, exc.retry_after)
+            update_owned('tryons', job, """status='queued', dispatched=false, lease_owner=NULL,
+                         lease_until=now()+%s*interval '1 second', throttle_retries=throttle_retries+1""", delay)
+        return
     except ai.UncertainGeneration:
         if task_id:
             schedule_poll(job, task_id)

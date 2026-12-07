@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from backend.core import db
+from backend.services.ai import THROTTLE_EXHAUSTED
 from .common import asset_url, require_row
 from .tryons import require_active, submit_snapshot
 
@@ -16,7 +17,7 @@ class Selection(BaseModel):
 
 
 def details(conn, layer_id):
-    row = require_row(conn.execute('''SELECT l.id,l.layer_asset_id,l.error,t.status,t.error AS source_error
+    row = require_row(conn.execute('''SELECT l.id,l.layer_asset_id,l.error,t.status,t.throttle_retries,t.error AS source_error
         FROM preview_layers l JOIN tryons t ON t.id=l.source_id WHERE l.id=%s''', (layer_id,)).fetchone(),
         '预览图层不存在')
     status = row['status']
@@ -27,7 +28,9 @@ def details(conn, layer_id):
     elif status == 'succeeded':
         status = 'processing'
     return {'id': row['id'], 'status': status, 'image_url': asset_url(row['layer_asset_id']),
-            'error': row['error'] or row['source_error']}
+            'error': row['error'] or row['source_error'],
+            'throttled': status == 'queued' and row['throttle_retries'] > 0,
+            'can_retry': status == 'failed' and row['source_error'] == THROTTLE_EXHAUSTED}
 
 
 def prepare(conn, model_id, garment_id):
@@ -57,4 +60,14 @@ def prepare_layer(body: Selection):
 @router.get('/preview-layers/{layer_id}')
 def get_layer(layer_id: UUID):
     with db.connect() as conn:
+        return details(conn, layer_id)
+
+@router.post('/preview-layers/{layer_id}/retry')
+def retry_throttled_layer(layer_id: UUID):
+    with db.connect() as conn:
+        conn.execute('''UPDATE tryons t SET status='queued', dispatched=false, error=NULL, lease_until=NULL,
+                        throttle_retries=0 FROM preview_layers l
+                        WHERE l.id=%s AND l.source_id=t.id AND l.layer_asset_id IS NULL AND l.error IS NULL
+                          AND t.status='failed' AND t.error=%s AND t.provider_task_id IS NULL''',
+                     (layer_id, THROTTLE_EXHAUSTED))
         return details(conn, layer_id)
