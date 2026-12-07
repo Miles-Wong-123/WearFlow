@@ -1,0 +1,60 @@
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from backend.core import db
+from .common import asset_url, require_row
+from .tryons import require_active, submit_snapshot
+
+router = APIRouter()
+
+
+class Selection(BaseModel):
+    model_id: str
+    garment_id: UUID
+
+
+def details(conn, layer_id):
+    row = require_row(conn.execute('''SELECT l.id,l.layer_asset_id,l.error,t.status,t.error AS source_error
+        FROM preview_layers l JOIN tryons t ON t.id=l.source_id WHERE l.id=%s''', (layer_id,)).fetchone(),
+        '预览图层不存在')
+    status = row['status']
+    if row['layer_asset_id']:
+        status = 'ready'
+    elif row['error']:
+        status = 'failed'
+    elif status == 'succeeded':
+        status = 'processing'
+    return {'id': row['id'], 'status': status, 'image_url': asset_url(row['layer_asset_id']),
+            'error': row['error'] or row['source_error']}
+
+
+def prepare(conn, model_id, garment_id):
+    require_active(model_id)
+    conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (model_id,))
+    model = require_row(conn.execute('SELECT asset_id FROM models WHERE id=%s', (model_id,)).fetchone(), '模特不存在')
+    garment = require_row(conn.execute('SELECT asset_id,category FROM garments WHERE id=%s',
+                                       (garment_id,)).fetchone(), '单品不存在')
+    versions = (model_id, model['asset_id'], garment_id, garment['asset_id'], garment['category'])
+    layer = conn.execute('''SELECT id FROM preview_layers WHERE model_id=%s AND model_asset_id=%s
+        AND garment_id=%s AND garment_asset_id=%s AND category=%s''', versions).fetchone()
+    if not layer:
+        source = submit_snapshot(conn, str(uuid4()), model_id, model['asset_id'],
+                                 {garment['category']: (garment_id, garment['asset_id'])},
+                                 db.generation_model(), preview_only=True)
+        layer = conn.execute('''INSERT INTO preview_layers(model_id,model_asset_id,garment_id,garment_asset_id,
+            category,source_id) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id''', (*versions, source['id'])).fetchone()
+    return details(conn, layer['id'])
+
+
+@router.post('/preview-layers')
+def prepare_layer(body: Selection):
+    with db.connect() as conn:
+        return prepare(conn, body.model_id, body.garment_id)
+
+
+@router.get('/preview-layers/{layer_id}')
+def get_layer(layer_id: UUID):
+    with db.connect() as conn:
+        return details(conn, layer_id)

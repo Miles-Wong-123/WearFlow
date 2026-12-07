@@ -6,7 +6,8 @@ import { Dialog } from './Dialog'
 
 type Draft = Candidate & { selected: boolean }
 
-export default function UploadDialog({ open, onClose, onSave }: {
+export default function UploadDialog({ open, onClose, onSave, modelId }: {
+  modelId?: string
   open: boolean
   onClose: () => void
   onSave: (garments: Garment[]) => void
@@ -69,6 +70,7 @@ export default function UploadDialog({ open, onClose, onSave }: {
       const body = new FormData()
       body.append('file', file)
       body.append('mode', nextMode)
+      if (modelId) body.append('preview_model_id', modelId)
       const next = await request<Upload>('/uploads', { method: 'POST', body })
       if (revision.current === rev) receive(next)
     } catch (err) {

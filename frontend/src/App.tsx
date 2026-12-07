@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Clock3, Download, Footprints, History, Image as ImageIcon, Images, Layers2, LoaderCircle, Plus, Shirt, Sparkles, UserRound, X } from 'lucide-react'
 import { categories, message, pending, post, request, slots, statusText, type Category, type Garment, type Job, type Model, type Outfit } from './api'
+import { PreviewLayer, previewKey } from './PreviewLayers'
 import { WaitStatus } from './WaitStatus'
 import { Dialog } from './Dialog'
 import UploadDialog from './UploadDialog'
@@ -150,7 +151,11 @@ export default function App() {
     if (rows[0]) setCategory(rows[0].category)
   }
 
-  const title = result ? '试穿效果' : '模特参考照'
+  const selectedGarments = [...slots].reverse().flatMap(slot => {
+    const garment = wardrobe.rows.find(row => row.id === items[slot])
+    return garment ? [garment] : []
+  })
+  const title = result ? '试穿效果' : hasSelection ? '快速预览' : '模特参考照'
   return <>
     <header className="masthead">
       <div className="shell masthead-inner">
@@ -178,6 +183,8 @@ export default function App() {
           <div className="preview">
             {selectedModel ? <>
               <img className="full-photo" src={result || selectedModel.image_url} alt={result ? selectedModel.name + '试穿效果' : selectedModel.name + '全身参考照'}/>
+              {!result && selectedGarments.map(garment =>
+                <PreviewLayer key={previewKey(selectedModel, garment)} model={selectedModel} garment={garment}/>)}
               <span className="preview-label"><span className="live-dot"/>{title}</span>
             </> : <div className="stage-empty"><div className="mirror"><UserRound size={34} strokeWidth={1.2}/></div><strong>{models.loading ? '正在读取参考照' : '等待模特参考照'}</strong></div>}
             {isWorking && <div className="generating"><WaitStatus
@@ -225,7 +232,7 @@ export default function App() {
         </section>
       </div>
     </main>
-    <UploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onSave={saveClothes}/>
+    <UploadDialog modelId={selectedModel?.id} open={uploadOpen} onClose={() => setUploadOpen(false)} onSave={saveClothes}/>
     <Dialog open={historyOpen} title="试穿历史" closeLabel="关闭历史" onClose={() => setHistoryOpen(false)}>
       <div className="dialog-content">
         {historyError && <LoadError error={historyError} retry={() => void refreshHistory()}/>}

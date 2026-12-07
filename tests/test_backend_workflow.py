@@ -299,3 +299,31 @@ class BackendWorkflow(unittest.TestCase):
             worker.run_one('tryons')
             generate.assert_not_called()
         self.assertEqual(self.client.get(f"/api/v1/tryons/{task['id']}").json()['status'], 'failed')
+
+    def test_layer_preparation_reuses_single_tryon_and_keeps_history_private(self):
+        outfit = self.outfit()
+        args = {'model_id': outfit['model_id'], 'garment_id': outfit['items']['shoes']}
+        with ThreadPoolExecutor(2) as pool:
+            layers = list(pool.map(lambda _: self.client.post('/api/v1/preview-layers', json=args).json(), range(2)))
+        self.assertIn('id', layers[0])
+        self.assertEqual(layers[0]['id'], layers[1]['id'])
+        self.assertEqual(self.client.get('/api/v1/tryons').json(), [])
+        with patch.object(ai, 'try_on', return_value=picture('green')) as generate:
+            self.assertTrue(worker.run_one('tryons'))
+            self.assertFalse(worker.run_one('tryons'))
+            generate.assert_called_once()
+        precise = self.client.post('/api/v1/tryons', json=outfit).json()
+        self.assertEqual(precise['status'], 'succeeded')
+        self.assertEqual(len(self.client.get('/api/v1/tryons').json()), 1)
+
+    def test_confirm_prepares_only_selected_model_and_only_saved_items(self):
+        db.import_model('young-woman', '青年女性', picture())
+        db.import_model('young-man', '青年男性', picture('white'))
+        uploaded = self.client.post('/api/v1/uploads', data={'mode':'manual', 'preview_model_id':'young-woman'},
+                                    files={'file':('shirt.jpg', picture())}).json()
+        body = {'items':[{'id':uploaded['candidates'][0]['id'], 'category':'top'}]}
+        url = '/api/v1/uploads/' + uploaded['id'] + '/confirm'
+        self.assertEqual(self.client.post(url, json=body).status_code, 200)
+        self.assertEqual(self.client.post(url, json=body).status_code, 200)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute('SELECT model_id FROM preview_layers').fetchall(), [{'model_id':'young-woman'}])

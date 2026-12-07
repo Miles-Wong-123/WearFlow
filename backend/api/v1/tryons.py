@@ -54,7 +54,7 @@ def require_active(model_id):
         raise HTTPException(422, '当前仅开放青年男性和青年女性模特')
 
 
-def submit_snapshot(conn, key, model_id, model_asset_id, items, generation_model, retry_of=None):
+def submit_snapshot(conn, key, model_id, model_asset_id, items, generation_model, retry_of=None, preview_only=False):
     # Serialize the brief lookup/insert transaction for a model. Generation runs outside it.
     conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (model_id,))
     snapshot = {slot: [str(garment), str(asset)] for slot, (garment, asset) in items.items()}
@@ -69,13 +69,15 @@ def submit_snapshot(conn, key, model_id, model_asset_id, items, generation_model
         ORDER BY array_position(%s::text[], t.status), t.created_at DESC, t.id LIMIT 1''',
         (model_id, model_asset_id, statuses, Jsonb(snapshot), statuses)).fetchone()
     if hit:
+        if not preview_only:
+            conn.execute('UPDATE tryons SET preview_only=false WHERE id=%s AND preview_only', (hit['id'],))
         conn.execute('''INSERT INTO tryon_reused_requests(operation_key, tryon_id, retry_of)
                         VALUES (%s,%s,%s)''', (key, hit['id'], retry_of))
         return tryon_details(history_row(conn, hit['id']))
 
-    row = conn.execute('''INSERT INTO tryons(operation_key,retry_of,model_id,model_asset_id,generation_model)
-                          VALUES (%s,%s,%s,%s,%s) RETURNING id''',
-                       (key, retry_of, model_id, model_asset_id, generation_model)).fetchone()
+    row = conn.execute('''INSERT INTO tryons(operation_key,retry_of,model_id,model_asset_id,generation_model,preview_only)
+                          VALUES (%s,%s,%s,%s,%s,%s) RETURNING id''',
+                       (key, retry_of, model_id, model_asset_id, generation_model, preview_only)).fetchone()
     for slot, (garment_id, asset_id) in items.items():
         conn.execute('INSERT INTO tryon_items(tryon_id,category,garment_id,asset_id) VALUES (%s,%s,%s,%s)',
                      (row['id'], slot, garment_id, asset_id))
@@ -108,7 +110,7 @@ def create_tryon(body: Outfit):
 @router.get('/tryons')
 def tryons():
     with db.connect() as conn:
-        return [tryon_details(row) for row in conn.execute(HISTORY_QUERY + ' ORDER BY t.created_at DESC,t.id')]
+        return [tryon_details(row) for row in conn.execute(HISTORY_QUERY + ' WHERE NOT t.preview_only ORDER BY t.created_at DESC,t.id')]
 
 
 @router.get('/tryons/{tryon_id}')
@@ -131,5 +133,8 @@ def retry(tryon_id: UUID, body: Operation):
         require_active(previous['model_id'])
         rows = conn.execute('SELECT category,garment_id,asset_id FROM tryon_items WHERE tryon_id=%s', (tryon_id,))
         items = {row['category']: (row['garment_id'], row['asset_id']) for row in rows}
-        return submit_snapshot(conn, body.operation_key, previous['model_id'], previous['model_asset_id'],
-                               items, previous['generation_model'], retry_of=tryon_id)
+        result = submit_snapshot(conn, body.operation_key, previous['model_id'], previous['model_asset_id'],
+                                 items, previous['generation_model'], retry_of=tryon_id)
+        conn.execute('UPDATE preview_layers SET source_id=%s WHERE source_id=%s AND layer_asset_id IS NULL',
+                     (result['id'], tryon_id))
+        return result

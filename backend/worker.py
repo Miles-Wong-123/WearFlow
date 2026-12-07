@@ -15,7 +15,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from backend.core import db, storage
-from backend.services import ai
+from backend.services import ai, preview
 
 log = logging.getLogger(__name__)
 LEASE_SECONDS = 90
@@ -257,6 +257,28 @@ def run_one(table):
     return True
 
 
+def prepare_one_layer():
+    # Lock only the layer row. No paid calls are made here; a crash permits a local recompute.
+    with db.connect() as conn:
+        layer = conn.execute('''SELECT l.*,t.result_id FROM preview_layers l JOIN tryons t ON t.id=l.source_id
+            WHERE l.layer_asset_id IS NULL AND l.error IS NULL AND t.status='succeeded'
+            ORDER BY t.created_at LIMIT 1 FOR UPDATE OF l SKIP LOCKED''').fetchone()
+        if not layer:
+            return False
+        try:
+            image = preview.make_layer(asset_bytes(layer['model_asset_id']), asset_bytes(layer['result_id']),
+                                       layer['category'])
+        except (InvalidInputImage, ValueError, OSError) as exc:
+            conn.execute('UPDATE preview_layers SET error=%s WHERE id=%s', (str(exc), layer['id']))
+            return True
+        digest = hashlib.sha256(image).hexdigest()
+        key = f"preview-layers/{layer['id']}/{digest}.png"
+        storage.put(key, image, 'image/png')
+        asset = db.record_asset(conn, key, image, 'image/png')
+        conn.execute('UPDATE preview_layers SET layer_asset_id=%s WHERE id=%s', (asset, layer['id']))
+    return True
+
+
 def main():
     logging.basicConfig(level=logging.INFO)
     db.migrate()
@@ -270,6 +292,10 @@ def main():
                 # An unavailable database/object store may recover. Keep the lease
                 # and let expiry drive recovery instead of invoking generation again.
                 log.warning('Worker could not finish %s (%s)', table, type(exc).__name__)
+        try:
+            worked = prepare_one_layer() or worked
+        except Exception as exc:
+            log.warning('Could not prepare preview layer (%s)', type(exc).__name__)
         if not worked:
             time.sleep(1)
 

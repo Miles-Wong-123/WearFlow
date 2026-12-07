@@ -170,3 +170,27 @@ test('a previous result is shown only after clicking try on', async () => {
   expect((await screen.findByAltText('青年女性试穿效果')).getAttribute('src')).toBe('/saved.jpg')
   expect(submit).toHaveBeenCalledTimes(1)
 })
+
+test('ready upper and lower layers compose on selection and removal without submitting a precise outfit', async () => {
+  const pants = { id: 'pants', category: 'bottom', name: '蓝裤子', image_url: '/pants.jpg' }
+  const precise = vi.fn(() => response(job))
+  const prepare = vi.fn((id: string) => response({ id, status: 'ready', image_url: '/' + id + '.png' }))
+  serve((url, init) => {
+    if (url === '/api/v1/garments') return response([garments[0], pants])
+    if (url === '/api/v1/preview-layers') return prepare(JSON.parse(String(init?.body)).garment_id)
+    if (url === '/api/v1/tryons' && init?.method === 'POST') return precise()
+  })
+  render(<App/>)
+  fireEvent.click(await screen.findByRole('button', {name:'藏蓝衬衫'}))
+  const shirt = await screen.findByAltText('藏蓝衬衫快速预览')
+  fireEvent.click(screen.getByRole('button', {name:'下装'}))
+  fireEvent.click(await screen.findByRole('button', {name:'蓝裤子'}))
+  const bottom = await screen.findByAltText('蓝裤子快速预览')
+  expect(bottom.compareDocumentPosition(shirt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', {name:'蓝裤子'}))
+  expect(screen.queryByAltText('蓝裤子快速预览')).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name:'蓝裤子'}))
+  expect(await screen.findByAltText('蓝裤子快速预览')).toBeTruthy()
+  expect(prepare).toHaveBeenCalledTimes(2)
+  expect(precise).not.toHaveBeenCalled()
+})

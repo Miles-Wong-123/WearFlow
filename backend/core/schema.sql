@@ -82,3 +82,18 @@ CREATE TABLE IF NOT EXISTS tryon_reused_requests (
     tryon_id uuid NOT NULL REFERENCES tryons,
     retry_of uuid REFERENCES tryons
 );
+
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS preview_model_id text REFERENCES models;
+ALTER TABLE tryons ADD COLUMN IF NOT EXISTS preview_only boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS preview_layers (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    source_id uuid NOT NULL UNIQUE REFERENCES tryons,
+    model_id text NOT NULL REFERENCES models,
+    model_asset_id uuid NOT NULL REFERENCES assets,
+    garment_id uuid NOT NULL REFERENCES garments,
+    garment_asset_id uuid NOT NULL REFERENCES assets,
+    category text NOT NULL CHECK (category IN ('top','bottom','shoes')),
+    layer_asset_id uuid REFERENCES assets,
+    error text,
+    UNIQUE(model_id,model_asset_id,garment_id,garment_asset_id,category)
+);
