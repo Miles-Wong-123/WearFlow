@@ -75,3 +75,10 @@ CREATE TABLE IF NOT EXISTS tryon_items (
 );
 CREATE INDEX IF NOT EXISTS upload_queue ON uploads (created_at) WHERE status IN ('queued','processing');
 CREATE INDEX IF NOT EXISTS tryon_queue ON tryons (created_at) WHERE status IN ('queued','processing');
+
+CREATE INDEX IF NOT EXISTS tryon_model_snapshot ON tryons (model_id, model_asset_id);
+CREATE TABLE IF NOT EXISTS tryon_reused_requests (
+    operation_key text PRIMARY KEY,
+    tryon_id uuid NOT NULL REFERENCES tryons,
+    retry_of uuid REFERENCES tryons
+);

@@ -39,6 +39,8 @@ export interface Upload {
 
 export interface Job {
   id: string
+  model_url?: string
+  model_name?: string
   model_id: string
   items: Outfit
   status: 'queued' | 'processing' | 'succeeded' | 'failed' | 'uncertain'

@@ -155,3 +155,18 @@ test('a processing upload shows actual garment count and survives closing its di
   fireEvent.click(screen.getByRole('button', {name: '上传衣物'}))
   expect(await screen.findByText('正在制作单品图，已完成 1 / 3 张')).toBeTruthy()
 })
+
+test('a previous result is shown only after clicking try on', async () => {
+  const saved = { ...job, status: 'succeeded', result_url: '/saved.jpg' }
+  const submit = vi.fn(() => response(saved))
+  serve((url, init) => {
+    if (url === '/api/v1/tryons') return init?.method === 'POST' ? submit() : response([saved])
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
+  expect(submit).not.toHaveBeenCalled()
+  expect(screen.getByAltText('青年女性全身参考照')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '生成试穿' }))
+  expect((await screen.findByAltText('青年女性试穿效果')).getAttribute('src')).toBe('/saved.jpg')
+  expect(submit).toHaveBeenCalledTimes(1)
+})

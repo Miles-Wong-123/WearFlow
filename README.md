@@ -31,7 +31,7 @@ docker compose up --build -d
 
 在本地 `.env` 设置北京地域的 `DASHSCOPE_API_KEY`，保存后运行 `docker compose up -d --force-recreate web worker`。服务端通过原生 DashScope 协议发送参考图。配置样例使用北京的 `cn-beijing.maas.qianwenaiapi.com` 端点。`DASHSCOPE_ENDPOINT` 可换成控制台列出的对应地域 DashScope 原生地址。`DASHSCOPE_TRYON_MODE` 默认使用可查询任务编号的异步接口，可按账号能力改为 `sync`。默认图片模型为 `qwen-image-3.0`。该系列每次支持一至三张参考图，整套试穿使用模特原图和按位置整理的单品图。实际效果取决于照片和模型。模型版本、北京端点和参考图格式见[阿里云接口说明](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference)。
 
-用已有照片时，把选好的全身照放入本地 `.runtime/models/`。文件名分别为 `child.jpg`、`boy.jpg`、`girl.jpg`、`young-man.jpg`、`young-woman.jpg`、`middle-man.jpg`、`middle-woman.jpg`、`older-man.jpg`、`older-woman.jpg`。也可以用千问生成候选照片，再检查站姿、面容和完整度，选定后导入：
+用已有照片时，把选好的全身照放入本地 `.runtime/models/`。当前使用青年男性 `young-man.jpg` 和青年女性 `young-woman.jpg`。也可以用千问生成候选照片，再检查站姿、面容和完整度，选定后导入：
 
 ```sh
 mkdir -p .runtime/models
@@ -39,7 +39,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/.runtime/models:/pho
 docker compose run --rm -v "$PWD/.runtime/models:/photos" web python -m scripts.models import /photos
 ```
 
-生成会按缺少的文件调用模型并产生费用。有现成照片可直接执行导入。生成或导入命令末尾加 `--only young-woman` 可先用一张照片走通流程。每次试穿都使用选定的原始参考图。
+生成会按缺少的文件调用模型并产生费用。有现成照片可直接执行导入。生成或导入命令末尾加 `--only young-woman` 可先用一张照片走通流程。点击试穿后，相同模特参考照和完整单品组合会复用历史结果或正在进行的任务。
 
 ## Git Flow 与服务器
 

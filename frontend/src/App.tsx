@@ -164,7 +164,7 @@ export default function App() {
         <section className="panel models" aria-labelledby="models-title">
           <div className="section-head"><h2 id="models-title">模特</h2><span className="count">{models.rows.length} 位</span></div>
           {models.error ? <LoadError error={models.error} retry={models.refresh}/> : models.loading ? <p className="helper">正在读取模特…</p> : !models.rows.length
-            ? <Empty icon={UserRound} title="尚无模特"><p>按 README 的步骤导入九张固定全身参考照。</p><button className="plain" onClick={models.refresh}>刷新模特</button></Empty>
+            ? <Empty icon={UserRound} title="尚无模特"><p>按 README 的步骤导入青年男性和青年女性的全身参考照。</p><button className="plain" onClick={models.refresh}>刷新模特</button></Empty>
             : <div className="model-grid">{models.rows.map(row =>
               <button key={row.id} className="model-card" aria-label={row.name} aria-pressed={selectedModel?.id === row.id} onClick={() => {
                 if (selectedModel?.id !== row.id) { resetPreview(); setModelId(row.id) }
@@ -236,15 +236,15 @@ export default function App() {
           const detail = slots.filter(slot => row.items[slot]).map(slot => wardrobe.rows.find(g => g.id === row.items[slot])?.name || categories[slot])
           return <article className="history-item" key={row.id}>
             <div className="history-main">
-              <div className="history-thumb">{row.result_url || model?.image_url ? <img src={row.result_url || model?.image_url} alt=""/> : <ImageIcon size={20}/>}</div>
-              <div className="history-details"><strong>{model?.name || '模特'}<span>{statusText[row.status]}</span></strong><p>{detail.join(' · ')}</p><small><Clock3 size={12}/>{Number.isNaN(date.valueOf()) ? row.created_at : date.toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
+              <div className="history-thumb">{row.result_url || row.model_url || model?.image_url ? <img src={row.result_url || row.model_url || model?.image_url} alt=""/> : <ImageIcon size={20}/>}</div>
+              <div className="history-details"><strong>{row.model_name || model?.name || '模特'}<span>{statusText[row.status]}</span></strong><p>{detail.join(' · ')}</p><small><Clock3 size={12}/>{Number.isNaN(date.valueOf()) ? row.created_at : date.toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
             </div>
             {row.error && <p className="error">{row.error}</p>}
             <div className="history-actions">
               {row.result_url && <><button className="plain" aria-expanded={expandedJob === row.id} onClick={() => setExpandedJob(expandedJob === row.id ? '' : row.id)}>{expandedJob === row.id ? '收起图片' : '查看图片'}</button><DownloadLink job={row}/></>}
               {model && <button className="plain" onClick={() => loadOutfit(row)}>载入搭配</button>}
             </div>
-            {expandedJob === row.id && row.result_url && <img className="history-image" src={row.result_url} alt={'历史试穿：' + (model?.name || '模特')}/>}
+            {expandedJob === row.id && row.result_url && <img className="history-image" src={row.result_url} alt={'历史试穿：' + (row.model_name || model?.name || '模特')}/>}
           </article>
         })}
       </div>
