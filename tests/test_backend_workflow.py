@@ -62,13 +62,28 @@ class BackendWorkflow(unittest.TestCase):
                                                    headers={'X-Aida-Request': '1'}))
         self.create_account('owner@example.com')
 
-    def create_account(self, email):
+    def create_account(self, email, **fields):
         body = {'email': email, 'password': 'test-only-password'}
         with patch('backend.services.mail.send_code') as deliver:
             self.client.post('/api/v1/auth/code', json={'email': email}).raise_for_status()
             code = deliver.call_args.args[1]
-        self.client.post('/api/v1/auth/register', json={**body, 'code': code}).raise_for_status()
+        self.client.post('/api/v1/auth/register', json={**body, 'code': code, **fields}).raise_for_status()
         self.client.post('/api/v1/auth/login', json=body).raise_for_status()
+
+    def test_custom_and_automatic_usernames(self):
+        self.assertEqual(self.client.get('/api/auth/session').json().get('username'), '用户1')
+        credentials = {'email': 'style@example.com', 'password': 'test-only-password'}
+        with patch('backend.services.mail.send_code') as deliver:
+            self.client.post('/api/auth/code', json={'email': credentials['email']}).raise_for_status()
+            code = deliver.call_args.args[1]
+        registration = {**credentials, 'code': code}
+        self.assertEqual(self.client.post('/api/auth/register', json={**registration, 'username': '用户1'}).status_code, 409)
+        result = self.client.post('/api/auth/register', json={**registration, 'username': '  用户2  '})
+        self.assertEqual(result.json()['username'], '用户2')
+        self.assertEqual(self.client.post('/api/auth/login', json=credentials).json()['username'], '用户2')
+        self.assertEqual(self.client.get('/api/auth/session').json()['username'], '用户2')
+        self.create_account('auto@example.com', username='  ')
+        self.assertEqual(self.client.get('/api/auth/session').json()['username'], '用户3')
 
     def test_registration_login_logout_and_revocation(self):
         from backend.core.accounts import COOKIE

@@ -51,7 +51,7 @@ function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return <div className="error" role="alert">{error} <button className="plain" onClick={retry}>重新加载</button></div>
 }
 
-export default function App({ onLogout }: { onLogout?: () => void } = {}) {
+export default function App({ username, onLogout }: { username?: string; onLogout?: () => void } = {}) {
   const models = useCatalog<Model>('/models')
   const wardrobe = useCatalog<Garment>('/garments')
   const [editingAudience, setEditingAudience] = useState('')
@@ -245,7 +245,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
           </div>
         </section>
         <section className="panel wardrobe" aria-labelledby="wardrobe-title">
-          <div className="section-head"><h2 id="wardrobe-title">我的衣橱</h2><span className="count">{available.length} 件</span></div>
+          <div className="section-head"><h2 id="wardrobe-title">{username ? username + '的衣橱' : '我的衣橱'}</h2><span className="count">{available.length} 件</span></div>
           {wardrobeNotice && <p className="helper" role="status">{wardrobeNotice}</p>}
           {audienceError && <div className="error" role="alert">{audienceError}</div>}
           <div className="wardrobe-controls"><button className="upload-button" onClick={() => setUploadOpen(true)}><Plus size={16}/>上传衣物</button></div>

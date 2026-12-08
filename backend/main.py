@@ -23,6 +23,8 @@ app = FastAPI(title='AI 搭，上爱搭', lifespan=lifespan)
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     if request.url.path.startswith(('/api/auth/', '/api/v1/auth/')):
+        if any(error['loc'] == ('body', 'username') for error in exc.errors()):
+            return JSONResponse({'detail': '用户名须为 32 个字符以内的文本'}, status_code=422)
         return JSONResponse({'detail': '请检查邮箱、密码和验证码的格式'}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 

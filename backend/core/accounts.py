@@ -54,7 +54,7 @@ def current_account(request: Request):
         except (jwt.InvalidTokenError, ValueError, TypeError):
             raise HTTPException(401, '请重新登录') from None
         with db.connect() as conn:
-            row = conn.execute('''SELECT a.id,a.email,s.id AS session_id FROM accounts a
+            row = conn.execute('''SELECT a.id,a.email,a.username,s.id AS session_id FROM accounts a
                 JOIN account_sessions s ON s.account_id=a.id
                 WHERE a.id=%s AND s.id=%s AND s.expires_at>now()''', (account_id, session_id)).fetchone()
         if row:

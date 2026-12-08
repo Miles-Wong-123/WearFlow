@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     email text NOT NULL UNIQUE,
     password_hash text NOT NULL
 );
+CREATE SEQUENCE IF NOT EXISTS account_username_number;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS username varchar(32) NOT NULL
+    DEFAULT ('用户' || nextval('account_username_number'));
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_username_unique ON accounts(username);
 CREATE TABLE IF NOT EXISTS registration_codes (
     email text PRIMARY KEY,
     digest text NOT NULL,

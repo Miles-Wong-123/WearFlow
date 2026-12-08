@@ -37,6 +37,8 @@ img { display: block; max-width: 100%; }
 .models, .wardrobe, .fitting { padding: clamp(14px, 1.45vw, 23px); }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 17px; }
 .section-head h2, .dialog-head h2 { font-size: 19px; line-height: 1.4; letter-spacing: -.035em; font-weight: 680; }
+.wardrobe .section-head h2 { overflow-wrap: anywhere; }
+.wardrobe .section-head .count { white-space: nowrap; }
 .section-head h3 { font-size: 15px; font-weight: 650; }
 .count, .model-name { color: var(--muted); font-size: 12px; }
 .count { font-variant-numeric: tabular-nums; }

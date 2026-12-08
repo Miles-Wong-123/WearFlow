@@ -31,6 +31,10 @@ class VerifiedCredentials(Credentials):
     password: str = Field(min_length=8, max_length=128)
 
 
+class Registration(VerifiedCredentials):
+    username: str | None = Field(default=None, max_length=32)
+
+
 def rate_limit(key, maximum, minutes):
     with db.connect() as conn:
         conn.execute('DELETE FROM auth_limits WHERE resets_at<=now()')
@@ -89,7 +93,7 @@ def consume_code(conn, email, code, purpose):
 
 
 @router.post('/register', status_code=201)
-def register(body: VerifiedCredentials):
+def register(body: Registration):
     email = body.normalized
     with db.connect() as conn:
         conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,4))', (email,))
@@ -97,10 +101,23 @@ def register(body: VerifiedCredentials):
             raise HTTPException(409, '该邮箱已注册，请登录')
         valid = consume_code(conn, email, body.code, 'registration')
         if valid:
-            conn.execute('INSERT INTO accounts(email,password_hash) VALUES (%s,%s)', (email, passwords.hash(body.password)))
+            password_hash = passwords.hash(body.password)
+            username = (body.username or '').strip()
+            if username:
+                account = conn.execute('''INSERT INTO accounts(email,password_hash,username) VALUES (%s,%s,%s)
+                    ON CONFLICT (username) DO NOTHING RETURNING username''', (email, password_hash, username)).fetchone()
+                if not account:
+                    raise HTTPException(409, '用户名已被使用，请换一个')
+            else:
+                # A user may have chosen an upcoming numbered name. Advance the sequence until one is free.
+                while True:
+                    account = conn.execute('''INSERT INTO accounts(email,password_hash) VALUES (%s,%s)
+                        ON CONFLICT (username) DO NOTHING RETURNING username''', (email, password_hash)).fetchone()
+                    if account:
+                        break
     if not valid:
         raise HTTPException(400, '验证码无效或已过期')
-    return {'email': email}
+    return {'email': email, 'username': account['username']}
 
 
 @router.post('/reset-password')
@@ -125,7 +142,7 @@ def login(body: Credentials, request: Request, response: Response):
     rate_limit('login-ip:' + request.client.host, 100, 15)
     rate_limit('login-address:' + email, 15, 15)
     with db.connect() as conn:
-        account = conn.execute('SELECT id,password_hash FROM accounts WHERE email=%s FOR SHARE', (email,)).fetchone()
+        account = conn.execute('SELECT id,password_hash,username FROM accounts WHERE email=%s FOR SHARE', (email,)).fetchone()
         if not account:
             raise HTTPException(401, '用户不存在')
         try:
@@ -134,12 +151,12 @@ def login(body: Credentials, request: Request, response: Response):
             raise HTTPException(401, '密码错误') from None
         conn.execute('DELETE FROM account_sessions WHERE expires_at<=now()')
         issue_session(conn, account['id'], response, request)
-    return {'email': email}
+    return {'email': email, 'username': account['username']}
 
 
 @router.get('/session')
 def session(account=Depends(current_account)):
-    return {'email': account['email']}
+    return {'email': account['email'], 'username': account['username']}
 
 
 @router.post('/logout')
