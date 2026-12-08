@@ -1,4 +1,4 @@
-# WearFlow
+# AI 搭，上爱搭
 
 电脑端个人衣橱与 AI 试穿。右侧导入衣物并确认单品，左侧选择固定模特，点击生成后在中间查看效果。
 
@@ -16,7 +16,7 @@
 | [backend/worker.py](backend/worker.py) | 在后台执行衣物识别、单品提取和试穿生成 |
 | [scripts/](scripts/) | 本地配置、导入模特、模型测试和备份恢复 |
 
-新客户端使用 `/api/v1`，例如 `GET /api/v1/garments`。已有的 `/api` 路径仍可访问。
+新客户端使用 `/api/v1`，例如 `GET /api/v1/garments`。已有的 `/api` 路径使用相同的账号权限。写请求须带 `X-Aida-Request: 1`。
 
 ## 在 Mac 启动
 
@@ -24,10 +24,23 @@
 
 ```sh
 python3 scripts/setup.py
+# 在 .env 填入 QQ_SMTP_EMAIL 和 QQ_SMTP_AUTH_CODE
 docker compose up --build -d
 ```
 
 打开 [本地网页](http://localhost:8000)。修改 `.env` 中的 `WEB_PORT` 可以避开端口冲突。首次启动时衣橱和模特目录为空。用「上传衣物」的手动模式导入清晰单品图、选择类别并保存，即可先使用衣橱。自动识别、提取单品图和试穿需要配置千问。
+
+## 邮箱账号与原有衣橱
+
+在登录页选择「注册账号」，填写邮箱、密码和 QQ SMTP 发出的六位验证码。验证码 10 分钟内有效。注册后使用邮箱和密码登录。登录会签发有效期 7 天的 JWT，浏览器通过 HttpOnly Cookie 携带，退出登录会立即撤销该次会话。数据库使用 Argon2id 加盐保存密码哈希。
+
+`python3 scripts/setup.py` 为新安装和已有配置补齐 `JWT_SECRET`。每个部署在自己的 `.env` 中配置发信邮箱与授权码。服务器还需在 `APP_ORIGIN` 填入完整的公网 HTTPS 来源（如 `https://example.com`），并在反向代理中保留 Host。更新后重新创建 web 容器使配置生效。
+
+升级前的个人衣物、原图和试穿记录保留在数据库与图片存储中。确认旧衣橱的主人已注册后，由管理员在原来的单人部署中执行以下命令，一次性把尚未归属的记录交给该账号。新注册账号默认拥有空衣橱，共用模特目录。
+
+```sh
+docker compose exec web python -m backend.core.db assign-legacy-wardrobe '原主人的注册邮箱'
+```
 
 ## 千问与模特照片
 

@@ -1,7 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from . import assets, garments, health, models, tryons, uploads, preview_layers
+from backend.core.accounts import check_browser_request, current_account
+from . import assets, auth, garments, health, models, tryons, uploads, preview_layers
 
-router = APIRouter()
-for module in (health, models, assets, garments, uploads, tryons, preview_layers):
-    router.include_router(module.router)
+router = APIRouter(dependencies=[Depends(check_browser_request)])
+router.include_router(health.router)
+router.include_router(auth.router)
+for module in (models, assets, garments, uploads, tryons, preview_layers):
+    router.include_router(module.router, dependencies=[Depends(current_account)])

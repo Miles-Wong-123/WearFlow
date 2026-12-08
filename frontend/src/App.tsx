@@ -51,7 +51,7 @@ function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return <div className="error" role="alert">{error} <button className="plain" onClick={retry}>重新加载</button></div>
 }
 
-export default function App() {
+export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   const models = useCatalog<Model>('/models')
   const wardrobe = useCatalog<Garment>('/garments')
   const [editingAudience, setEditingAudience] = useState('')
@@ -190,8 +190,9 @@ export default function App() {
   return <>
     <header className="masthead">
       <div className="shell masthead-inner">
-        <a href="#workspace" className="brand" aria-label="WearFlow 试衣间"><span className="brand-mark" aria-hidden="true">W</span><span>WearFlow</span></a>
-        <button className="history-button" onClick={() => { setExpandedJob(''); setHistoryOpen(true) }}><History size={17}/>试穿历史</button>
+        <a href="#workspace" className="brand" aria-label="AI 搭，上爱搭 试衣间"><span>AI 搭，上爱搭</span></a>
+        <div className="account-actions"><button className="history-button" onClick={() => { setExpandedJob(''); setHistoryOpen(true) }}><History size={17}/>试穿历史</button>
+          {onLogout && <button className="plain" onClick={onLogout}>退出登录</button>}</div>
       </div>
     </header>
     <main className="shell" id="workspace">

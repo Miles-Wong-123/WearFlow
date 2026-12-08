@@ -100,7 +100,17 @@ if __name__ == '__main__':
     importer.add_argument('model_id')
     importer.add_argument('name')
     importer.add_argument('path', type=Path)
+    assign = commands.add_parser('assign-legacy-wardrobe', help='assign pre-account records to their verified owner')
+    assign.add_argument('email')
     args = parser.parse_args()
     migrate()
     if args.command == 'import-model':
         import_model(args.model_id, args.name, args.path.read_bytes())
+    elif args.command == 'assign-legacy-wardrobe':
+        with connect() as conn:
+            owner = conn.execute('SELECT id FROM accounts WHERE email=%s', (args.email.strip().lower(),)).fetchone()
+            if not owner:
+                raise SystemExit('请先注册并验证原主人的邮箱')
+            uploads = conn.execute('UPDATE uploads SET owner_id=%s WHERE owner_id IS NULL', (owner['id'],))
+            tryons = conn.execute('UPDATE tryons SET owner_id=%s WHERE owner_id IS NULL', (owner['id'],))
+            print(f'已归属 {uploads.rowcount} 次上传和 {tryons.rowcount} 次试穿')

@@ -45,7 +45,7 @@ class BackendWorkflow(unittest.TestCase):
                 conn.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
         self.addCleanup(drop_schema)
         self.enterContext(patch.dict(os.environ, DATABASE_URL=make_conninfo(dsn, options=f'-c search_path={schema}'),
-                                     DASHSCOPE_TRYON_MODE='sync'))
+                                     JWT_SECRET='test-only-' * 5, APP_ORIGIN='', DASHSCOPE_TRYON_MODE='sync'))
         self.objects = {}
 
         def put(key, data, mime):
@@ -58,7 +58,91 @@ class BackendWorkflow(unittest.TestCase):
 
         self.enterContext(patch.object(storage, 'put', put))
         self.enterContext(patch.object(storage, 'get', get))
-        self.client = self.enterContext(TestClient(app))
+        self.client = self.enterContext(TestClient(app, base_url='https://testserver',
+                                                   headers={'X-Aida-Request': '1'}))
+        self.create_account('owner@example.com')
+
+    def create_account(self, email):
+        body = {'email': email, 'password': 'test-only-password'}
+        with patch('backend.services.mail.send_registration_code') as deliver:
+            self.client.post('/api/v1/auth/code', json={'email': email}).raise_for_status()
+            code = deliver.call_args.args[1]
+        self.client.post('/api/v1/auth/register', json={**body, 'code': code}).raise_for_status()
+        self.client.post('/api/v1/auth/login', json=body).raise_for_status()
+
+    def test_registration_login_logout_and_revocation(self):
+        from backend.core.accounts import COOKIE
+
+        body = {'email': 'Reader@example.com', 'password': 'another-password'}
+        self.assertEqual(self.client.post('/api/v1/auth/login', json=body).json()['detail'], '用户不存在')
+        with patch('backend.services.mail.send_registration_code') as deliver:
+            self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
+            code = deliver.call_args.args[1]
+            self.assertEqual(self.client.post('/api/auth/code', json={'email': body['email']}).status_code, 429)
+        wrong = '000000' if code != '000000' else '000001'
+        self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': wrong}).status_code, 400)
+        self.client.post('/api/auth/register', json={**body, 'code': code}).raise_for_status()
+        self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': code}).status_code, 409)
+        with db.connect() as conn:
+            stored = conn.execute("SELECT password_hash FROM accounts WHERE email='reader@example.com'").fetchone()
+            self.assertTrue(stored['password_hash'].startswith('$argon2id$'))
+            self.assertNotIn(body['password'], stored['password_hash'])
+        self.assertEqual(self.client.post('/api/auth/login', json={**body, 'password': 'wrong'}).status_code, 401)
+        result = self.client.post('/api/auth/login', json=body)
+        result.raise_for_status()
+        for flag in ('HttpOnly', 'SameSite=strict', 'Secure'):
+            self.assertIn(flag, result.headers['set-cookie'])
+        token = self.client.cookies[COOKIE]
+        self.assertEqual(len(token.split('.')), 3)
+        self.assertEqual(self.client.get('/api/auth/session').json()['email'], 'reader@example.com')
+        self.client.post('/api/auth/logout').raise_for_status()
+        self.assertEqual(self.client.get('/api/v1/models', headers={'Cookie': f'{COOKIE}={token}'}).status_code, 401)
+
+    def test_expired_session_and_code_limits(self):
+        import jwt
+        from backend.core.accounts import COOKIE, ISSUER, signing_key
+
+        token = self.client.cookies[COOKIE]
+        claims = jwt.decode(token, signing_key(), algorithms=['HS256'], issuer=ISSUER)
+        claims['iat'] -= 8 * 24 * 3600
+        claims['exp'] = claims['iat'] + 10
+        expired = jwt.encode(claims, signing_key(), algorithm='HS256')
+        for invalid in (expired, jwt.encode(claims, 'wrong-test-key' * 3, algorithm='HS256')):
+            self.assertEqual(self.client.get('/api/v1/garments', headers={'Cookie': f'{COOKIE}={invalid}'}).status_code, 401)
+
+        for expired_code in (False, True):
+            body = {'email': f'limit-{int(expired_code)}@example.com', 'password': 'another-password'}
+            with patch('backend.services.mail.send_registration_code') as deliver:
+                self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
+                code = deliver.call_args.args[1]
+            if expired_code:
+                with db.connect() as conn:
+                    conn.execute("UPDATE registration_codes SET issued_at=now()-interval '11 minutes' WHERE email=%s", (body['email'],))
+            else:
+                wrong = '000000' if code != '000000' else '000001'
+                for _ in range(5):
+                    self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': wrong}).status_code, 400)
+            self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': code}).status_code, 400)
+
+    def test_private_wardrobe_and_operation_keys(self):
+        outfit = self.outfit()
+        gid = outfit['items']['shoes']
+        first = self.client.post('/api/v1/tryons', json=outfit).json()
+        layer = self.client.post('/api/v1/preview-layers', json={'model_id': 'young-man', 'garment_id': gid}).json()
+        own = self.client.get('/api/v1/garments').json()[0]
+        self.create_account('other@example.com')
+        self.assertEqual(self.client.get('/api/garments').json(), [])
+        self.assertEqual(self.client.get('/api/tryons').json(), [])
+        for url in (own['image_url'], own['original_url'], '/api/uploads/' + own['upload_id'],
+                    '/api/tryons/' + first['id'], '/api/preview-layers/' + layer['id']):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        self.assertEqual(self.client.patch('/api/garments/' + gid, json={'audience': 'men'}).status_code, 404)
+        self.assertEqual(self.client.post('/api/tryons', json=outfit).status_code, 404)
+        self.assertEqual(self.client.post('/api/preview-layers/' + layer['id'] + '/retry').status_code, 404)
+        second = self.client.post('/api/tryons', json={**self.outfit(), 'operation_key': outfit['operation_key']})
+        second.raise_for_status()
+        self.assertNotEqual(first['id'], second.json()['id'])
+
 
     def upload(self, mode='manual', data=None):
         res = self.client.post('/api/v1/uploads', data={'mode': mode}, files={'file': ('photo.jpg', data or picture())})

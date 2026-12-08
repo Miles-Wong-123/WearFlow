@@ -68,11 +68,15 @@ export function pending(status: string) {
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch('/api/v1' + path, options)
+  const headers = new Headers(options?.headers)
+  if (options?.method && options.method !== 'GET') headers.set('X-Aida-Request', '1')
+  const response = await fetch('/api/v1' + path, { ...options, headers, credentials: 'same-origin' })
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
     const reason = typeof detail?.detail === 'string' ? detail.detail : detail?.error
-    throw new Error(reason || '请求失败（' + response.status + '）')
+    if (response.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('aida:expired'))
+    const fallback = response.status === 422 ? '请检查填写的内容' : '请求失败（' + response.status + '）'
+    throw Object.assign(new Error(reason || fallback), { status: response.status })
   }
   return response.json() as Promise<T>
 }

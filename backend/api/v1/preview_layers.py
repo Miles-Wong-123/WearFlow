@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from backend.core.accounts import Owner
 from backend.core import db
 from backend.services.ai import THROTTLE_EXHAUSTED
 from .common import asset_url, require_compatible, require_row
@@ -16,9 +17,9 @@ class Selection(BaseModel):
     garment_id: UUID
 
 
-def details(conn, layer_id):
+def details(conn, layer_id, owner):
     row = require_row(conn.execute('''SELECT l.id,l.layer_asset_id,l.error,t.status,t.throttle_retries,t.error AS source_error
-        FROM preview_layers l JOIN tryons t ON t.id=l.source_id WHERE l.id=%s''', (layer_id,)).fetchone(),
+        FROM preview_layers l JOIN tryons t ON t.id=l.source_id WHERE l.id=%s AND t.owner_id=%s''', (layer_id, owner)).fetchone(),
         '预览图层不存在')
     status = row['status']
     if row['layer_asset_id']:
@@ -33,12 +34,12 @@ def details(conn, layer_id):
             'can_retry': status == 'failed' and row['source_error'] == THROTTLE_EXHAUSTED}
 
 
-def prepare(conn, model_id, garment_id):
+def prepare(conn, model_id, garment_id, owner):
     require_active(model_id)
     conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (model_id,))
     model = require_row(conn.execute('SELECT asset_id FROM models WHERE id=%s', (model_id,)).fetchone(), '模特不存在')
-    garment = require_row(conn.execute('SELECT asset_id,category,audience FROM garments WHERE id=%s FOR SHARE',
-                                       (garment_id,)).fetchone(), '单品不存在')
+    garment = require_row(conn.execute('SELECT asset_id,category,audience FROM account_garments WHERE id=%s AND owner_id=%s FOR SHARE',
+                                       (garment_id, owner)).fetchone(), '单品不存在')
     require_compatible(model_id, garment['audience'])
     versions = (model_id, model['asset_id'], garment_id, garment['asset_id'], garment['category'])
     layer = conn.execute('''SELECT id FROM preview_layers WHERE model_id=%s AND model_asset_id=%s
@@ -46,32 +47,32 @@ def prepare(conn, model_id, garment_id):
     if not layer:
         source = submit_snapshot(conn, str(uuid4()), model_id, model['asset_id'],
                                  {garment['category']: (garment_id, garment['asset_id'])},
-                                 db.generation_model(), preview_only=True)
+                                 db.generation_model(), owner, preview_only=True)
         layer = conn.execute('''INSERT INTO preview_layers(model_id,model_asset_id,garment_id,garment_asset_id,
             category,source_id) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id''', (*versions, source['id'])).fetchone()
-    return details(conn, layer['id'])
+    return details(conn, layer['id'], owner)
 
 
 @router.post('/preview-layers')
-def prepare_layer(body: Selection):
+def prepare_layer(body: Selection, owner: Owner):
     with db.connect() as conn:
-        return prepare(conn, body.model_id, body.garment_id)
+        return prepare(conn, body.model_id, body.garment_id, owner)
 
 
 @router.get('/preview-layers/{layer_id}')
-def get_layer(layer_id: UUID):
+def get_layer(layer_id: UUID, owner: Owner):
     with db.connect() as conn:
-        return details(conn, layer_id)
+        return details(conn, layer_id, owner)
 
 @router.post('/preview-layers/{layer_id}/retry')
-def retry_throttled_layer(layer_id: UUID):
+def retry_throttled_layer(layer_id: UUID, owner: Owner):
     with db.connect() as conn:
         row = require_row(conn.execute('''SELECT l.model_id,g.audience FROM preview_layers l
-            JOIN garments g ON l.garment_id=g.id WHERE l.id=%s FOR SHARE OF g''', (layer_id,)).fetchone(), '预览图层不存在')
+            JOIN account_garments g ON l.garment_id=g.id WHERE l.id=%s AND g.owner_id=%s FOR SHARE OF g''', (layer_id, owner)).fetchone(), '预览图层不存在')
         require_compatible(row['model_id'], row['audience'])
         conn.execute('''UPDATE tryons t SET status='queued', dispatched=false, error=NULL, lease_until=NULL,
                         throttle_retries=0 FROM preview_layers l
                         WHERE l.id=%s AND l.source_id=t.id AND l.layer_asset_id IS NULL AND l.error IS NULL
                           AND t.status='failed' AND t.error=%s AND t.provider_task_id IS NULL''',
                      (layer_id, THROTTLE_EXHAUSTED))
-        return details(conn, layer_id)
+        return details(conn, layer_id, owner)

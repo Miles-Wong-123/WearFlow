@@ -108,3 +108,32 @@ WHERE t.status='failed' AND t.provider_task_id IS NULL AND t.throttle_retries=0
 ALTER TABLE candidates ADD COLUMN IF NOT EXISTS audience text CHECK (audience IN ('men','women','unisex'));
 ALTER TABLE garments ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'unisex'
     CHECK (audience IN ('men','women','unisex'));
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email text NOT NULL UNIQUE,
+    password_hash text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS registration_codes (
+    email text PRIMARY KEY,
+    digest text NOT NULL,
+    issued_at timestamptz NOT NULL DEFAULT now(),
+    attempts integer NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS account_sessions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_limits (
+    key text PRIMARY KEY,
+    attempts integer NOT NULL,
+    resets_at timestamptz NOT NULL
+);
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES accounts;
+ALTER TABLE tryons ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES accounts;
+CREATE INDEX IF NOT EXISTS uploads_owner ON uploads(owner_id);
+CREATE INDEX IF NOT EXISTS tryons_owner ON tryons(owner_id);
+CREATE OR REPLACE VIEW account_garments AS
+    SELECT g.*, u.owner_id FROM garments g JOIN candidates c ON g.candidate_id=c.id
+    JOIN uploads u ON c.upload_id=u.id;
