@@ -3,9 +3,12 @@ import App from './App'
 import { message, post, request } from './api'
 
 type Account = { email: string }
+type Mode = 'login' | 'register' | 'reset'
 
 function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
-  const [registering, setRegistering] = useState(false)
+  const [mode, setMode] = useState<Mode>('login')
+  const login = mode === 'login'
+  const reset = mode === 'reset'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -20,8 +23,9 @@ function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
     return () => clearTimeout(timer)
   }, [cooldown])
 
-  function switchMode(next: boolean) {
-    setRegistering(next)
+  function switchMode(next: Mode) {
+    setMode(next)
+    setCooldown(0)
     setError('')
     setNotice('')
     setCode('')
@@ -34,10 +38,10 @@ function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
     setError('')
     setNotice('')
     try {
-      if (registering) {
-        await request('/auth/register', post({ email, password, code }))
-        switchMode(false)
-        setNotice('注册成功，请用邮箱和密码登录。')
+      if (!login) {
+        await request(reset ? '/auth/reset-password' : '/auth/register', post({ email, password, code }))
+        switchMode('login')
+        setNotice(reset ? '密码已重置，请用新密码登录。' : '注册成功，请用邮箱和密码登录。')
       } else {
         onLogin(await request<Account>('/auth/login', post({ email, password })))
       }
@@ -50,9 +54,9 @@ function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
     setError('')
     setNotice('')
     try {
-      await request('/auth/code', post({ email }))
+      await request(reset ? '/auth/reset-code' : '/auth/code', post({ email }))
       setCooldown(60)
-      setNotice('验证码已发送，10 分钟内有效。')
+      setNotice(reset ? '若邮箱已注册，将收到重置验证码，10 分钟内有效。' : '验证码已发送，10 分钟内有效。')
     } catch (err) { setError(message(err)) }
     finally { setBusy(false) }
   }
@@ -60,17 +64,14 @@ function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
   return <main className="account-page">
     <section className="panel account-card" aria-labelledby="brand-title">
       <h1 className="brand" id="brand-title">AI 搭，上爱搭</h1>
-      <div className="mode-picker">
-        <button disabled={busy} aria-pressed={!registering} onClick={() => switchMode(false)}>邮箱登录</button>
-        <button disabled={busy} aria-pressed={registering} onClick={() => switchMode(true)}>注册账号</button>
-      </div>
+      {!login && <h2>{reset ? '重置密码' : '注册账号'}</h2>}
       <form onSubmit={submit}>
-        <label>邮箱<input type="email" required autoComplete="email" maxLength={254} value={email}
+        <label>{login ? '用户名（邮箱）' : '邮箱'}<input type="email" required autoComplete={login ? 'username' : 'email'} maxLength={254} value={email}
           disabled={busy} onChange={e => setEmail(e.target.value)} /></label>
-        <label>密码<input type="password" required autoComplete={registering ? 'new-password' : 'current-password'}
-          minLength={registering ? 8 : 1} maxLength={128} placeholder={registering ? '至少 8 个字符' : undefined}
+        <label>{reset ? '新密码' : '密码'}<input type="password" required autoComplete={login ? 'current-password' : 'new-password'}
+          minLength={login ? 1 : 8} maxLength={128} placeholder={login ? undefined : '至少 8 个字符'}
           disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>
-        {registering && <div className="code-row">
+        {!login && <div className="code-row">
           <label>邮箱验证码<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
             maxLength={6} value={code} disabled={busy} onChange={e => setCode(e.target.value)} /></label>
           <button type="button" className="secondary" disabled={busy || cooldown > 0 || !email.trim()}
@@ -81,8 +82,14 @@ function AccountForm({ onLogin }: { onLogin: (user: Account) => void }) {
         </div>}
         {notice && <p role="status" className="helper">{notice}</p>}
         {error && <p role="alert" className="account-error">{error}</p>}
-        <button className="primary" disabled={busy}>{registering ? '注册' : '登录'}</button>
+        <button className="primary" disabled={busy}>{login ? '登录' : reset ? '重置密码' : '注册'}</button>
       </form>
+      <div className="account-links">
+        {login ? <>
+          <p>没有账号？<button disabled={busy} onClick={() => switchMode('register')}>立即注册</button></p>
+          <p>忘记密码？<button disabled={busy} onClick={() => switchMode('reset')}>通过邮箱重置密码</button></p>
+        </> : <button disabled={busy} onClick={() => switchMode('login')}>返回登录</button>}
+      </div>
     </section>
   </main>
 }

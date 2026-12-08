@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS registration_codes (
     issued_at timestamptz NOT NULL DEFAULT now(),
     attempts integer NOT NULL DEFAULT 0
 );
+ALTER TABLE registration_codes ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'registration'
+    CHECK (purpose IN ('registration','reset'));
 CREATE TABLE IF NOT EXISTS account_sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,

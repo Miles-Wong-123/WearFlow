@@ -64,7 +64,7 @@ class BackendWorkflow(unittest.TestCase):
 
     def create_account(self, email):
         body = {'email': email, 'password': 'test-only-password'}
-        with patch('backend.services.mail.send_registration_code') as deliver:
+        with patch('backend.services.mail.send_code') as deliver:
             self.client.post('/api/v1/auth/code', json={'email': email}).raise_for_status()
             code = deliver.call_args.args[1]
         self.client.post('/api/v1/auth/register', json={**body, 'code': code}).raise_for_status()
@@ -75,7 +75,7 @@ class BackendWorkflow(unittest.TestCase):
 
         body = {'email': 'Reader@example.com', 'password': 'another-password'}
         self.assertEqual(self.client.post('/api/v1/auth/login', json=body).json()['detail'], '用户不存在')
-        with patch('backend.services.mail.send_registration_code') as deliver:
+        with patch('backend.services.mail.send_code') as deliver:
             self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
             code = deliver.call_args.args[1]
             self.assertEqual(self.client.post('/api/auth/code', json={'email': body['email']}).status_code, 429)
@@ -98,6 +98,23 @@ class BackendWorkflow(unittest.TestCase):
         self.client.post('/api/auth/logout').raise_for_status()
         self.assertEqual(self.client.get('/api/v1/models', headers={'Cookie': f'{COOKIE}={token}'}).status_code, 401)
 
+    def test_password_reset_requires_code_and_revokes_sessions(self):
+        address = {'email': 'owner@example.com'}
+        base = '/api/v1/auth'
+        with patch('backend.services.mail.send_code') as delivery:
+            response = self.client.post(base + '/reset-code', json=address)
+            self.assertEqual(response.status_code, 200)
+            code = delivery.call_args.args[1]
+        new = {**address, 'password': 'replacement-password'}
+        wrong = '000000' if code != '000000' else '000001'
+        self.assertEqual(self.client.post(base + '/reset-password', json={**new, 'code': wrong}).status_code, 400)
+        self.assertEqual(self.client.get(base + '/session').status_code, 200)
+        self.client.post(base + '/reset-password', json={**new, 'code': code}).raise_for_status()
+        self.assertEqual(self.client.get(base + '/session').status_code, 401)
+        self.assertEqual(self.client.post(base + '/reset-password', json={**new, 'code': code}).status_code, 400)
+        self.assertEqual(self.client.post(base + '/login', json={**address, 'password': 'test-only-password'}).status_code, 401)
+        self.client.post(base + '/login', json=new).raise_for_status()
+
     def test_expired_session_and_code_limits(self):
         import jwt
         from backend.core.accounts import COOKIE, ISSUER, signing_key
@@ -112,7 +129,7 @@ class BackendWorkflow(unittest.TestCase):
 
         for expired_code in (False, True):
             body = {'email': f'limit-{int(expired_code)}@example.com', 'password': 'another-password'}
-            with patch('backend.services.mail.send_registration_code') as deliver:
+            with patch('backend.services.mail.send_code') as deliver:
                 self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
                 code = deliver.call_args.args[1]
             if expired_code:

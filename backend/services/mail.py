@@ -6,7 +6,7 @@ from email.message import EmailMessage
 from fastapi import HTTPException
 
 
-def send_registration_code(email, code):
+def send_code(email, code, action):
     sender = os.getenv('QQ_SMTP_EMAIL')
     password = os.getenv('QQ_SMTP_AUTH_CODE')
     if not sender or not password:
@@ -14,8 +14,8 @@ def send_registration_code(email, code):
     message = EmailMessage()
     message['From'] = sender
     message['To'] = email
-    message['Subject'] = 'AI 搭，上爱搭 · 注册验证码'
-    message.set_content(f'注册验证码：{code}。10 分钟内有效。')
+    message['Subject'] = f'AI 搭，上爱搭 · {action}验证码'
+    message.set_content(f'{action}验证码：{code}。10 分钟内有效。')
     try:
         with smtplib.SMTP_SSL('smtp.qq.com', 465, timeout=10, context=ssl.create_default_context()) as smtp:
             smtp.login(sender, password)

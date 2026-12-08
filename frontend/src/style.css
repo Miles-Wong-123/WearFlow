@@ -196,7 +196,9 @@ img { display: block; max-width: 100%; }
 .account-page { display: grid; min-height: 100svh; place-items: center; padding: 20px; }
 .account-card { width: min(100%, 400px); padding: clamp(24px, 5vw, 38px); }
 .account-card h1 { margin-bottom: 28px; }
-.account-card .mode-picker { grid-template-columns: 1fr 1fr; }
+.account-card h2 { margin: 0 0 16px; font-size: 18px; }
+.account-links { display: grid; justify-items: start; gap: 4px; margin-top: 16px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.account-links button { padding: 3px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .account-card form, .account-card label { display: grid; gap: 8px; }
 .account-card form { gap: 17px; }
 .account-card label { min-width: 0; font-size: 14px; }

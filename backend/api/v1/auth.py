@@ -26,7 +26,7 @@ class Credentials(Address):
     password: str = Field(min_length=1, max_length=128)
 
 
-class Registration(Credentials):
+class VerifiedCredentials(Credentials):
     code: str = Field(pattern=r'^[0-9]{6}$')
     password: str = Field(min_length=8, max_length=128)
 
@@ -41,13 +41,11 @@ def rate_limit(key, maximum, minutes):
         raise HTTPException(429, '操作过于频繁，请稍后再试')
 
 
-def code_digest(email, code):
-    return hmac.digest(signing_key().encode(), f'registration:{email}:{code}'.encode(), 'sha256').hex()
+def code_digest(email, code, purpose):
+    return hmac.digest(signing_key().encode(), f'{purpose}:{email}:{code}'.encode(), 'sha256').hex()
 
 
-@router.post('/code')
-def send_code(body: Address, request: Request):
-    email = body.normalized
+def deliver_code(email, request, purpose):
     rate_limit('mail-ip:' + request.client.host, 20, 60)
     rate_limit('mail-address:' + email, 5, 60)
     code = f'{secrets.randbelow(1_000_000):06d}'
@@ -55,32 +53,67 @@ def send_code(body: Address, request: Request):
         conn.execute("DELETE FROM registration_codes WHERE issued_at < now()-interval '10 minutes'")
         # Serialize registration and resends for the same address, including the first request.
         conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,4))', (email,))
-        if conn.execute('SELECT id FROM accounts WHERE email=%s', (email,)).fetchone():
+        existing = conn.execute('SELECT id FROM accounts WHERE email=%s', (email,)).fetchone()
+        if purpose == 'registration' and existing:
             raise HTTPException(409, '该邮箱已注册，请登录')
-        row = conn.execute('''INSERT INTO registration_codes(email,digest) VALUES (%s,%s)
-            ON CONFLICT (email) DO UPDATE SET digest=excluded.digest,issued_at=now(),attempts=0
+        if purpose == 'reset' and not existing:
+            return {'sent': True}
+        row = conn.execute('''INSERT INTO registration_codes(email,digest,purpose) VALUES (%s,%s,%s)
+            ON CONFLICT (email) DO UPDATE SET digest=excluded.digest,purpose=excluded.purpose,issued_at=now(),attempts=0
             WHERE registration_codes.issued_at <= now()-interval '60 seconds' RETURNING email''',
-            (email, code_digest(email, code))).fetchone()
+            (email, code_digest(email, code, purpose), purpose)).fetchone()
         if not row:
             raise HTTPException(429, '请在 60 秒后重新发送')
-        mail.send_registration_code(email, code)
+        mail.send_code(email, code, '注册' if purpose == 'registration' else '重置密码')
     return {'sent': True}
 
 
+@router.post('/code')
+def send_registration_code(body: Address, request: Request):
+    return deliver_code(body.normalized, request, 'registration')
+
+
+@router.post('/reset-code')
+def send_reset_code(body: Address, request: Request):
+    return deliver_code(body.normalized, request, 'reset')
+
+
+def consume_code(conn, email, code, purpose):
+    row = conn.execute('''UPDATE registration_codes SET attempts=attempts+1
+        WHERE email=%s AND purpose=%s AND attempts<5 AND issued_at>now()-interval '10 minutes'
+        RETURNING digest''', (email, purpose)).fetchone()
+    if not row or not hmac.compare_digest(row['digest'], code_digest(email, code, purpose)):
+        return False
+    conn.execute('DELETE FROM registration_codes WHERE email=%s', (email,))
+    return True
+
+
 @router.post('/register', status_code=201)
-def register(body: Registration):
+def register(body: VerifiedCredentials):
     email = body.normalized
     with db.connect() as conn:
         conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,4))', (email,))
         if conn.execute('SELECT id FROM accounts WHERE email=%s', (email,)).fetchone():
             raise HTTPException(409, '该邮箱已注册，请登录')
-        row = conn.execute('''UPDATE registration_codes SET attempts=attempts+1
-            WHERE email=%s AND attempts<5 AND issued_at>now()-interval '10 minutes' RETURNING digest''',
-            (email,)).fetchone()
-        valid = row and hmac.compare_digest(row['digest'], code_digest(email, body.code))
+        valid = consume_code(conn, email, body.code, 'registration')
         if valid:
             conn.execute('INSERT INTO accounts(email,password_hash) VALUES (%s,%s)', (email, passwords.hash(body.password)))
-            conn.execute('DELETE FROM registration_codes WHERE email=%s', (email,))
+    if not valid:
+        raise HTTPException(400, '验证码无效或已过期')
+    return {'email': email}
+
+
+@router.post('/reset-password')
+def reset_password(body: VerifiedCredentials):
+    email = body.normalized
+    with db.connect() as conn:
+        conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,4))', (email,))
+        valid = consume_code(conn, email, body.code, 'reset')
+        if valid:
+            account = conn.execute('UPDATE accounts SET password_hash=%s WHERE email=%s RETURNING id',
+                                   (passwords.hash(body.password), email)).fetchone()
+            conn.execute('DELETE FROM account_sessions WHERE account_id=%s', (account['id'],))
+            conn.execute('DELETE FROM auth_limits WHERE key=%s', ('login-address:' + email,))
     if not valid:
         raise HTTPException(400, '验证码无效或已过期')
     return {'email': email}
@@ -92,7 +125,7 @@ def login(body: Credentials, request: Request, response: Response):
     rate_limit('login-ip:' + request.client.host, 100, 15)
     rate_limit('login-address:' + email, 15, 15)
     with db.connect() as conn:
-        account = conn.execute('SELECT id,password_hash FROM accounts WHERE email=%s', (email,)).fetchone()
+        account = conn.execute('SELECT id,password_hash FROM accounts WHERE email=%s FOR SHARE', (email,)).fetchone()
         if not account:
             raise HTTPException(401, '用户不存在')
         try:
