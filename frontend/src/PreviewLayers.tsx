@@ -19,6 +19,12 @@ export function previewKey(model: Model, garment: Garment) {
 // The parent keys each instance by both photo versions, so a late response
 // cannot replace a layer for a newer pose, garment or selection.
 export function PreviewLayer({ model, garment }: { model: Model; garment: Garment }) {
+  const preset = garment.previews?.[model.image_url]
+  if (preset) return <img className="garment-layer" src={preset} alt={garment.name + '快速预览'}/>
+  return <GeneratedLayer model={model} garment={garment}/>
+}
+
+function GeneratedLayer({ model, garment }: { model: Model; garment: Garment }) {
   const key = previewKey(model, garment)
   const [layer, setLayer] = useState<Layer | undefined>(() => ready.get(key))
   const [failure, setFailure] = useState('')

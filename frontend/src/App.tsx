@@ -54,6 +54,14 @@ function LoadError({ error, retry }: { error: string; retry: () => void }) {
 export default function App({ username, onLogout }: { username?: string; onLogout?: () => void } = {}) {
   const models = useCatalog<Model>('/models')
   const wardrobe = useCatalog<Garment>('/garments')
+  useEffect(() => {
+    for (const item of wardrobe.rows) {
+      for (const url of Object.values(item.previews ?? {})) {
+        const image = new window.Image()
+        image.src = url
+      }
+    }
+  }, [wardrobe.rows])
   const [editingAudience, setEditingAudience] = useState('')
   const [wardrobeNotice, setWardrobeNotice] = useState('')
   const [audienceError, setAudienceError] = useState('')
@@ -260,8 +268,8 @@ export default function App({ username, onLogout }: { username?: string; onLogou
                   <span className="garment-photo"><img src={row.image_url} alt=""/>{items[row.category] === row.id && <span className="check"><Check size={12} strokeWidth={3}/></span>}</span>
                   <strong>{row.name}</strong>{tags.length > 0 && <small>{tags.join(' · ')}</small>}
                 </button>
-                <AudienceSelect value={row.audience ?? 'unisex'} label={row.name + '：适用模特'} disabled={!!editingAudience}
-                  onChange={audience => void changeAudience(row, audience)}/>
+                {!row.previews && <AudienceSelect value={row.audience ?? 'unisex'} label={row.name + '：适用模特'} disabled={!!editingAudience}
+                  onChange={audience => void changeAudience(row, audience)}/>}
                 {row.original_url && <a className="source-link" href={row.original_url} target="_blank" rel="noopener noreferrer" aria-label={row.name + '：查看原图'}>查看原图</a>}
               </div>
             })}</div>}

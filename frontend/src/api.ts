@@ -28,6 +28,7 @@ export interface Tags {
 }
 
 export interface Garment extends Model, Tags {
+  previews?: Record<string, string>
   original_url?: string
 }
 export interface Candidate extends Tags {

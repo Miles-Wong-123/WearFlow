@@ -41,6 +41,10 @@ def prepare(conn, model_id, garment_id, owner):
     garment = require_row(conn.execute('SELECT asset_id,category,audience FROM account_garments WHERE id=%s AND owner_id=%s FOR SHARE',
                                        (garment_id, owner)).fetchone(), '单品不存在')
     require_compatible(model_id, garment['audience'])
+    preset = conn.execute('SELECT id,image_url FROM starter_layers WHERE model_asset_id=%s AND garment_asset_id=%s',
+                          (model['asset_id'], garment['asset_id'])).fetchone()
+    if preset:
+        return {**preset, 'status': 'ready', 'error': None, 'throttled': False, 'can_retry': False}
     versions = (model_id, model['asset_id'], garment_id, garment['asset_id'], garment['category'])
     layer = conn.execute('''SELECT id FROM preview_layers WHERE model_id=%s AND model_asset_id=%s
         AND garment_id=%s AND garment_asset_id=%s AND category=%s''', versions).fetchone()
@@ -62,6 +66,9 @@ def prepare_layer(body: Selection, owner: Owner):
 @router.get('/preview-layers/{layer_id}')
 def get_layer(layer_id: UUID, owner: Owner):
     with db.connect() as conn:
+        preset = conn.execute('SELECT id,image_url FROM starter_layers WHERE id=%s', (layer_id,)).fetchone()
+        if preset:
+            return {**preset, 'status': 'ready', 'error': None, 'throttled': False, 'can_retry': False}
         return details(conn, layer_id, owner)
 
 @router.post('/preview-layers/{layer_id}/retry')

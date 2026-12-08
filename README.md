@@ -28,7 +28,7 @@ python3 scripts/setup.py
 docker compose up --build -d
 ```
 
-打开 [本地网页](http://localhost:8000)。修改 `.env` 中的 `WEB_PORT` 可以避开端口冲突。首次启动时衣橱和模特目录为空。用「上传衣物」的手动模式导入清晰单品图、选择类别并保存，即可先使用衣橱。自动识别、提取单品图和试穿需要配置千问。
+打开 [本地网页](http://localhost:8000)。修改 `.env` 中的 `WEB_PORT` 可以避开端口冲突。新老账号的衣橱均包含两件上衣、两条长裤和两双休闲鞋。两位默认模特使用同一暖灰背景，初始单品的十二张预览图层随应用提供，点选即可换装。用「上传衣物」的手动模式导入清晰单品图、选择类别并保存，即可先使用衣橱。自动识别、提取单品图和试穿需要配置千问。
 
 ## 邮箱账号与原有衣橱
 
@@ -36,7 +36,7 @@ docker compose up --build -d
 
 `python3 scripts/setup.py` 为新安装和已有配置补齐 `JWT_SECRET`。每个部署在自己的 `.env` 中配置发信邮箱与授权码。服务器还需在 `APP_ORIGIN` 填入完整的公网 HTTPS 来源（如 `https://example.com`），并在反向代理中保留 Host。更新后重新创建 web 容器使配置生效。
 
-升级前的个人衣物、原图和试穿记录保留在数据库与图片存储中。确认旧衣橱的主人已注册后，由管理员在原来的单人部署中执行以下命令，一次性把尚未归属的记录交给该账号。新注册账号默认拥有空衣橱，共用模特目录。
+升级前的个人衣物、原图和试穿记录保留在数据库与图片存储中。确认旧衣橱的主人已注册后，由管理员在原来的单人部署中执行以下命令，一次性把尚未归属的记录交给该账号。个人衣物按账号保存，初始单品和默认模特照片由应用提供。
 
 ```sh
 docker compose exec web python -m backend.core.db assign-legacy-wardrobe '原主人的注册邮箱'
@@ -46,7 +46,7 @@ docker compose exec web python -m backend.core.db assign-legacy-wardrobe '原主
 
 在本地 `.env` 设置北京地域的 `DASHSCOPE_API_KEY`，保存后运行 `docker compose up -d --force-recreate web worker`。服务端通过原生 DashScope 协议发送参考图。配置样例使用北京的 `cn-beijing.maas.qianwenaiapi.com` 端点。`DASHSCOPE_ENDPOINT` 可换成控制台列出的对应地域 DashScope 原生地址。`DASHSCOPE_TRYON_MODE` 默认使用可查询任务编号的异步接口，可按账号能力改为 `sync`。默认图片模型为 `qwen-image-3.0`。该系列每次支持一至三张参考图，整套试穿使用模特原图和按位置整理的单品图。实际效果取决于照片和模型。模型版本、北京端点和参考图格式见[阿里云接口说明](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference)。
 
-用已有照片时，把选好的全身照放入本地 `.runtime/models/`。当前使用青年男性 `young-man.jpg` 和青年女性 `young-woman.jpg`。也可以用千问生成候选照片，再检查站姿、面容和完整度，选定后导入：
+如需替换默认模特，把选好的全身照放入本地 `.runtime/models/`。更换拍摄姿势后，初始单品与个人单品会为新姿势重新生成预览。当前使用青年男性 `young-man.jpg` 和青年女性 `young-woman.jpg`。也可以用千问生成候选照片，再检查站姿、面容和完整度，选定后导入：
 
 ```sh
 mkdir -p .runtime/models

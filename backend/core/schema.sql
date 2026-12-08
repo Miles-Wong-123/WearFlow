@@ -143,3 +143,21 @@ CREATE INDEX IF NOT EXISTS tryons_owner ON tryons(owner_id);
 CREATE OR REPLACE VIEW account_garments AS
     SELECT g.*, u.owner_id FROM garments g JOIN candidates c ON g.candidate_id=c.id
     JOIN uploads u ON c.upload_id=u.id;
+
+CREATE TABLE IF NOT EXISTS starter_items (
+    asset_id uuid PRIMARY KEY REFERENCES assets,
+    name text NOT NULL,
+    category text NOT NULL CHECK (category IN ('top','bottom','shoes')),
+    color text NOT NULL,
+    pattern text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS starter_layers (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    model_asset_id uuid NOT NULL REFERENCES assets,
+    garment_asset_id uuid NOT NULL REFERENCES starter_items,
+    image_url text NOT NULL,
+    UNIQUE(model_asset_id, garment_asset_id)
+);
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS starter_asset_id uuid REFERENCES starter_items;
+CREATE UNIQUE INDEX IF NOT EXISTS owner_starter_item ON uploads(owner_id, starter_asset_id);
+CREATE TABLE IF NOT EXISTS starter_releases (version text PRIMARY KEY);

@@ -1,3 +1,4 @@
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,12 +9,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.v1 import router
-from backend.core import db
+from backend.core import db, starter
 
 
 @asynccontextmanager
 async def lifespan(app):
     db.migrate()
+    starter.install()
     yield
 
 
@@ -36,12 +38,17 @@ async def browser_headers(request: Request, call_next):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'private, no-store'
+    if request.url.path.startswith('/starter/') and response.status_code == 200:
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     return response
 
 
 app.include_router(router, prefix='/api/v1')
 # Existing bookmarks and in-flight browser sessions still use the previous URLs.
 app.include_router(router, prefix='/api', include_in_schema=False)
+
+mimetypes.add_type('image/webp', '.webp')
+app.mount('/starter', StaticFiles(directory=starter.MEDIA), name='starter-media')
 
 for static_root in (Path('/app/static'), Path(__file__).resolve().parents[1] / 'frontend/dist'):
     if (static_root / 'index.html').is_file():

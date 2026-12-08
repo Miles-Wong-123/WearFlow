@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.core.accounts import Owner
-from backend.core import db
+from backend.core import db, starter
 from .common import Audience, Category, MODEL_AUDIENCES, asset_url, require_row
 
 router = APIRouter()
@@ -15,9 +15,13 @@ CATEGORY_NAMES = {'top': '上装', 'bottom': '下装', 'shoes': '鞋子'}
 
 def garment(row):
     name = ' '.join(part for part in (row['color'], row['pattern'], CATEGORY_NAMES[row['category']]) if part)
-    return {**{k: row[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'audience')},
+    data = {**{k: row[k] for k in ('id', 'category', 'color', 'pattern', 'material', 'audience')},
             'name': name, 'image_url': asset_url(row['asset_id']), 'upload_id': row['upload_id'],
             'original_url': asset_url(row['original_id'])}
+    if row.get('starter_name'):
+        data.update(name=row['starter_name'], original_url=None,
+                    previews={asset_url(model): url for model, url in row['previews'].items()})
+    return data
 
 
 @router.get('/garments')
@@ -26,10 +30,14 @@ def garments(owner: Owner, category: Category | None = None, model_id: str | Non
         raise HTTPException(422, '无效的模特')
     audience = MODEL_AUDIENCES.get(model_id)
     with db.connect() as conn:
-        rows = conn.execute('''SELECT g.*,c.upload_id,u.original_id FROM garments g
+        starter.provision(conn, owner)
+        rows = conn.execute('''SELECT g.*,c.upload_id,u.original_id,s.name AS starter_name,
+                               (SELECT jsonb_object_agg(l.model_asset_id,l.image_url) FROM starter_layers l
+                                WHERE l.garment_asset_id=s.asset_id) AS previews FROM garments g
                                JOIN candidates c ON c.id=g.candidate_id JOIN uploads u ON u.id=c.upload_id
+                               LEFT JOIN starter_items s ON s.asset_id=u.starter_asset_id
                                WHERE u.owner_id=%s AND (%s::text IS NULL OR g.category=%s) AND (%s::text IS NULL OR g.audience IN ('unisex', %s))
-                               ORDER BY g.created_at DESC,g.id''', (owner, category, category, audience, audience))
+                               ORDER BY (s.asset_id IS NOT NULL),g.created_at DESC,s.name,g.id''', (owner, category, category, audience, audience))
         return [garment(row) for row in rows]
 
 class AudienceEdit(BaseModel):

@@ -220,3 +220,19 @@ test('switching model removes an incompatible top and keeps shared trousers', as
   expect(screen.queryByRole('button',{name:'藏蓝衬衫'})).toBeNull()
   expect(screen.getByRole('button',{name:'男款衬衫'})).toBeTruthy()
 })
+
+test('switches bundled starter layers immediately for both reference poses', async () => {
+  const previewRequests = vi.fn()
+  serve(url => {
+    if (url === '/api/v1/garments') return response([
+      { ...garments[0], previews: { '/a.jpg': '/starter/female.webp', '/b.jpg': '/starter/male.webp' } },
+    ])
+    if (url.includes('/preview-layers')) previewRequests()
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '藏蓝衬衫' }))
+  expect(screen.getByAltText('藏蓝衬衫快速预览').getAttribute('src')).toBe('/starter/female.webp')
+  fireEvent.click(screen.getByRole('button', { name: '青年男性' }))
+  expect(screen.getByAltText('藏蓝衬衫快速预览').getAttribute('src')).toBe('/starter/male.webp')
+  expect(previewRequests).not.toHaveBeenCalled()
+})

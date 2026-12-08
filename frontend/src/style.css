@@ -47,7 +47,7 @@ img { display: block; max-width: 100%; }
 .model-card > span:last-child { display: block; margin: 5px 1px 0; }
 .model-card[aria-pressed=true] > span:last-child { color: var(--accent); font-weight: 650; }
 .model-photo, .garment-photo, .history-thumb { display: block; position: relative; overflow: hidden; border-radius: 7px; background: #efeee8; }
-.model-photo { height: clamp(69px, 6.75vw, 106px); border: 1px solid transparent; }
+.model-photo { background: #eeece5; height: clamp(69px, 6.75vw, 106px); border: 1px solid transparent; }
 .model-photo img { width: 100%; height: 100%; object-fit: contain; }
 .model-card[aria-pressed=true] .model-photo, .garment-card[aria-pressed=true] .garment-photo { border: 2px solid var(--accent); }
 .model-card:hover .model-photo, .garment-card:hover .garment-photo { box-shadow: 0 0 0 1px #b8a694; }

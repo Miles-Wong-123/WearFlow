@@ -70,6 +70,35 @@ class BackendWorkflow(unittest.TestCase):
         self.client.post('/api/v1/auth/register', json={**body, 'code': code, **fields}).raise_for_status()
         self.client.post('/api/v1/auth/login', json=body).raise_for_status()
 
+    def test_starter_wardrobe_is_ready_for_both_models_and_each_owner(self):
+        models = self.client.get('/api/v1/models').json()
+        self.assertEqual(len(models), 2)
+        with ThreadPoolExecutor(2) as pool:
+            lists = list(pool.map(lambda _: self.client.get('/api/v1/garments').json(), range(2)))
+        self.assertEqual(*lists)
+        items = lists[0]
+        self.assertEqual(sorted(item['category'] for item in items), ['bottom']*2 + ['shoes']*2 + ['top']*2)
+        for model in models:
+            for item in items:
+                layer = self.client.post('/api/preview-layers', json={'model_id': model['id'], 'garment_id': item['id']}).json()
+                self.assertEqual(layer['status'], 'ready')
+                url = item['previews'][model['image_url']]
+                self.assertEqual(layer['image_url'], url)
+                response = self.client.get(url)
+                self.assertEqual(response.headers['Content-Type'], 'image/webp')
+                image = Image.open(BytesIO(response.content))
+                self.assertEqual(image.mode, 'RGBA')
+                self.assertEqual(image.size, (768, 1152))
+        self.assertEqual(self.client.get('/api/tryons').json(), [])
+        self.assertEqual(self.client.get('/api/garments').json(), items)
+        self.create_account('second@example.com')
+        others = self.client.get('/api/garments').json()
+        self.assertEqual({i['name'] for i in others}, {i['name'] for i in items})
+        self.assertFalse({i['id'] for i in others} & {i['id'] for i in items})
+        outfit = {i['category']: i['id'] for i in others}
+        self.client.post('/api/tryons', json={'items': outfit, 'model_id': 'young-man',
+                                              'operation_key': 'starter-outfit'}).raise_for_status()
+
     def test_custom_and_automatic_usernames(self):
         self.assertEqual(self.client.get('/api/auth/session').json().get('username'), '用户1')
         credentials = {'email': 'style@example.com', 'password': 'test-only-password'}
@@ -163,7 +192,7 @@ class BackendWorkflow(unittest.TestCase):
         layer = self.client.post('/api/v1/preview-layers', json={'model_id': 'young-man', 'garment_id': gid}).json()
         own = self.client.get('/api/v1/garments').json()[0]
         self.create_account('other@example.com')
-        self.assertEqual(self.client.get('/api/garments').json(), [])
+        self.assertEqual([g for g in self.client.get('/api/garments').json() if 'previews' not in g], [])
         self.assertEqual(self.client.get('/api/tryons').json(), [])
         for url in (own['image_url'], own['original_url'], '/api/uploads/' + own['upload_id'],
                     '/api/tryons/' + first['id'], '/api/preview-layers/' + layer['id']):
@@ -240,11 +269,11 @@ class BackendWorkflow(unittest.TestCase):
         url = f"/api/v1/uploads/{upload['id']}/confirm"
         top = {'id': detail['candidates'][0]['id'], 'category': 'top', 'color': '藏蓝', 'material': ''}
         self.assertEqual(self.client.post(url, json={'items': [top, {**top, 'id': str(uuid4())}]}).status_code, 404)
-        self.assertEqual(self.client.get('/api/v1/garments').json(), [])
+        self.assertEqual([g for g in self.client.get('/api/v1/garments').json() if 'previews' not in g], [])
         first = self.client.post(url, json={'items': [top]}).json()
         self.assertEqual(first, self.client.post(url, json={'items': [top]}).json())
         wardrobe = self.client.get('/api/v1/garments').json()
-        self.assertEqual(len(wardrobe), 1)
+        self.assertEqual(len(wardrobe), 7)
         self.assertEqual(wardrobe[0]['original_url'], upload['original_url'])
         self.assertEqual(first['garments'][0], wardrobe[0])
         self.assertEqual((wardrobe[0]['category'], wardrobe[0]['color'], wardrobe[0]['material']), ('top', '藏蓝', None))
@@ -494,7 +523,7 @@ class BackendWorkflow(unittest.TestCase):
         self.assertEqual(self.client.get('/api/v1/garments').json()[0]['audience'], 'unisex')
         edit = self.client.patch('/api/v1/garments/'+gid, json={'audience':'women'})
         self.assertEqual(edit.status_code, 200, edit.text)
-        self.assertEqual(self.client.get('/api/v1/garments?model_id=young-man').json(), [])
+        self.assertEqual([g for g in self.client.get('/api/v1/garments?model_id=young-man').json() if 'previews' not in g], [])
         self.assertEqual(self.client.get('/api/v1/garments?model_id=young-woman').json()[0]['id'], gid)
         self.assertEqual(self.client.post('/api/v1/tryons', json=outfit).status_code, 422)
         self.assertEqual(self.client.post('/api/v1/preview-layers', json={
