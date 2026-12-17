@@ -12,8 +12,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-val DEFAULT_SERVER = if (BuildConfig.DEBUG) "http://127.0.0.1:8000" else "https://114.132.247.164"
-private val serverPreference = if (BuildConfig.DEBUG) "debugServer" else "server"
+const val DEFAULT_SERVER = "https://114.132.247.164"
+private val serverPreference = if (BuildConfig.DEBUG) "debugCloudServer" else "server"
+const val STANDING = "standing-v1"
 const val COMMUNITY = "community-v1"
 
 val slots = linkedMapOf("top" to "上装", "bottom" to "下装", "shoes" to "鞋子")
@@ -63,11 +64,6 @@ private fun communityCatalog(app: Application): Map<String, Piece> {
     }
 }
 
-private val guestModels = listOf(
-    json("id" to "young-woman", "name" to "青年女性"),
-    json("id" to "young-man", "name" to "青年男性")
-)
-
 fun Throwable.hint() = when (this) {
     is ApiError -> message.orEmpty()
     is IOException -> "连接失败，请检查服务地址和网络后重试"
@@ -75,7 +71,11 @@ fun Throwable.hint() = when (this) {
     else -> message ?: "操作失败，请重试"
 }
 
-enum class Panel { Menu, Account, Search, Favorites, Saved, Models, Closet, Upload, History, Detail }
+enum class Tab(val title: String, val icon: Int) {
+    Community("社区", R.drawable.ic_compass), Wardrobe("衣柜", R.drawable.ic_hanger), Profile("我的", R.drawable.ic_person)
+}
+
+enum class Panel { EditName, Search, Favorites, Saved, Models, Closet, Upload, History, Detail }
 
 class Studio(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("wearflow", 0)
@@ -83,8 +83,10 @@ class Studio(app: Application) : AndroidViewModel(app) {
     var api by mutableStateOf<Api?>(null)
         private set
     var username by mutableStateOf("")
-    private var profile by mutableStateOf("guest")
-    var wardrobe by mutableStateOf(false)
+    private var profile by mutableStateOf("")
+    var tab by mutableStateOf(Tab.Community)
+    var email by mutableStateOf("")
+    var avatar by mutableStateOf("")
     var panel by mutableStateOf<Panel?>(null)
     var alert by mutableStateOf("")
     var notice by mutableStateOf("")
@@ -97,9 +99,9 @@ class Studio(app: Application) : AndroidViewModel(app) {
     var saved by mutableStateOf(read("saved"))
     var detail by mutableIntStateOf(0)
     val community = communityCatalog(app)
-    var models by mutableStateOf(guestModels)
+    var models by mutableStateOf(emptyList<JSONObject>())
     var model by mutableStateOf("young-woman")
-    var garments by mutableStateOf(community.values.toList())
+    var garments by mutableStateOf(emptyList<Piece>())
     var outfit by mutableStateOf(emptyMap<String, String>())
     var history by mutableStateOf(emptyList<JSONObject>())
     var result by mutableStateOf<JSONObject?>(null)
@@ -154,13 +156,44 @@ class Studio(app: Application) : AndroidViewModel(app) {
         val pieces = clothes.map { it.piece() }
         prefs.edit { putString(serverPreference, client.base.toString().trimEnd('/')) }
         switchProfile("${client.base}${user.getString("email")}")
-        username = user.getString("username")
+        updateProfile(user)
         api = client
+        client.onSessionExpired = {
+            viewModelScope.launch {
+                if (api === client) {
+                    clearAccount()
+                    alert = "登录已过期，请重新登录"
+                }
+            }
+        }
         models = catalog
         refreshGarments(pieces)
         selectModel(catalog.firstOrNull { it.value("id") == model } ?: catalog.first())
-        wardrobe = true
-        show(if (panel == Panel.Upload) Panel.Upload else null)
+        tab = Tab.Wardrobe
+        show()
+    }
+
+    private fun updateProfile(user: JSONObject) {
+        email = user.getString("email")
+        username = user.getString("username")
+        avatar = user.value("avatar_url")
+    }
+
+    fun rename(name: String) {
+        val client = api ?: return
+        runTask {
+            updateProfile(client.request("auth/profile", json("username" to name.trim()), "PATCH"))
+            show()
+            notice = "用户名已更新"
+        }
+    }
+
+    fun uploadAvatar(uri: Uri) {
+        val client = api ?: return
+        runTask {
+            updateProfile(client.avatar(getApplication<Application>().contentResolver, uri))
+            notice = "头像已更新"
+        }
     }
 
     fun refreshGarments(pieces: List<Piece>) {
@@ -173,11 +206,15 @@ class Studio(app: Application) : AndroidViewModel(app) {
 
     fun clearAccount() {
         stopWaiting()
+        api?.onSessionExpired = null
         api = null
-        switchProfile("guest")
+        switchProfile("")
         username = ""
-        models = guestModels
-        garments = community.values.toList()
+        email = ""
+        avatar = ""
+        tab = Tab.Community
+        models = emptyList()
+        garments = emptyList()
         model = "young-woman"
         outfit = emptyMap()
         history = emptyList()
@@ -187,13 +224,17 @@ class Studio(app: Application) : AndroidViewModel(app) {
         upload = null
         auto = true
         photo = null
-        show(if (panel == Panel.Upload) Panel.Upload else Panel.Account)
+        show()
     }
 
     fun selectModel(row: JSONObject) {
+        val samePose = active?.value("pose") == STANDING && row.value("pose") == STANDING
         model = row.getString("id")
         // Only reuse ready layers when switching. A personal preview may be billable.
-        val ready = available.filter { api == null || it.layers?.has(row.value("image_url")) == true }
+        val ready = available.filter {
+            it.layers?.has(row.value("image_url")) == true ||
+                (samePose && it.audience == "unisex" && it.id == outfit[it.slot])
+        }
         select(slots.keys.mapNotNull { slot ->
             val piece = ready.find { it.id == outfit[slot] }
                 ?: ready.find { it.slot == slot && it.communityKey == null }
@@ -202,7 +243,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
     }
 
     fun tryCommunity(keys: List<String>) {
-        val client = api
+        val client = api ?: return
         fun applySelection() {
             val pieces = keys.map { key -> garments.first { it.communityKey == key } }
             if (pieces.any { !it.fits(model) }) {
@@ -210,12 +251,12 @@ class Studio(app: Application) : AndroidViewModel(app) {
                 return
             }
             select(outfit + pieces.associate { it.slot to it.id })
-            wardrobe = true
+            tab = Tab.Wardrobe
             show()
         }
         if (keys.all { key -> garments.any { it.communityKey == key } }) {
             applySelection()
-        } else if (client != null) runTask {
+        } else runTask {
             try {
                 val data = client.request("garments/community", json("keys" to keys))
                 refreshGarments(data.getJSONArray("garments").rows().map { it.piece() })
@@ -266,7 +307,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
         select(slots.keys.zip(fields.drop(1)).filter { (slot, id) ->
             available.any { it.id == id && it.slot == slot }
         }.toMap())
-        wardrobe = true
+        tab = Tab.Wardrobe
         show()
     }
 
@@ -325,7 +366,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
             photo = null
             upload = null
             auto = true
-            wardrobe = true
+            tab = Tab.Wardrobe
             newGarment = added.firstOrNull { it.fits(model) }
             show()
             notice = if (added.all { it.fits(model) }) "已加入衣柜，共 ${added.size} 件"

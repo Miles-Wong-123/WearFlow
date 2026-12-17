@@ -24,7 +24,31 @@ class WearFlowTest {
         ui.onNodeWithContentDescription("返回分类").assertIsDisplayed()
     }
 
+    // Supply a signed-in catalog without sending a network request or touching real accounts.
+    private fun signInForLayout() {
+        val activity = ui.activity
+        val prefs = activity.getSharedPreferences("wearflow", 0)
+        val previous = prefs.getString("debugCloudServer", null)
+        ui.runOnIdle {
+            val studio = ViewModelProvider(activity)[Studio::class.java]
+            val models = listOf("young-woman" to "青年女性", "young-man" to "青年男性").map { (id, name) ->
+                json("id" to id, "name" to name, "image_url" to "/api/v1/assets/$id", "pose" to STANDING)
+            }
+            val pieces = studio.community.map { (key, item) ->
+                json("id" to key, "name" to item.name, "category" to item.slot, "image_url" to "",
+                    "community_key" to key, "previews" to models.associate {
+                        it.value("image_url") to "/starter/$COMMUNITY/young-man-$key.webp"
+                    })
+            }
+            studio.login(Api("http://127.0.0.1:8093"), json("email" to "layout@example.com", "username" to "测试"),
+                models, pieces)
+            studio.tab = Tab.Community
+            prefs.edit().putString("debugCloudServer", previous).apply()
+        }
+    }
+
     @Test fun communityKeepsOriginalModelAndOtherSlots() {
+        signInForLayout()
         val studio = ui.runOnIdle { ViewModelProvider(ui.activity)[Studio::class.java] }
         ui.onNodeWithText("衣柜").performClick()
         ui.onNodeWithText("切换模特").performClick()
@@ -52,13 +76,14 @@ class WearFlowTest {
     }
 
     @Test fun everyPostSupportsOutfitsOnBothOriginalModels() {
+        signInForLayout()
         val studio = ui.runOnIdle { ViewModelProvider(ui.activity)[Studio::class.java] }
         assertEquals(10, posts.size)
         for (model in studio.models) {
             ui.runOnIdle { studio.selectModel(model) }
             for (index in posts.indices) {
                 ui.runOnIdle {
-                    studio.wardrobe = false
+                    studio.tab = Tab.Community
                     studio.detail = index
                     studio.show(Panel.Detail)
                 }
@@ -80,10 +105,14 @@ class WearFlowTest {
     }
 
     @Test fun wardrobeFloatsCategoriesOverAFixedPortrait() {
+        signInForLayout()
         ui.onNodeWithText("衣柜").performClick()
         ui.onNodeWithContentDescription("搜索与语音输入").assertDoesNotExist()
         listOf("换一套", "保存搭配", "全部单品", "黑色乐福鞋").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
         ui.onNodeWithText("切换模特").assertIsDisplayed()
+        ui.waitUntil(5000) {
+            ui.onAllNodesWithContentDescription("青年女性").fetchSemanticsNodes().isNotEmpty()
+        }
         val portrait = ui.onNodeWithContentDescription("青年女性")
         val bounds = portrait.fetchSemanticsNode().boundsInRoot
         val rail = ui.onNode(hasScrollAction())
@@ -103,21 +132,26 @@ class WearFlowTest {
         ui.onNodeWithText("切换试穿形象").assertExists()
     }
 
-    @Test fun guestCanReachAccountFromCloset() {
-        ui.onNodeWithText("衣柜").performClick()
-        ui.onNodeWithText("添加衣服").assertIsDisplayed().performClick()
-        ui.onNodeWithText("先登录个人衣柜", substring = true).assertExists()
-        ui.onNodeWithText("从相册选择").assertDoesNotExist()
-        ui.onNodeWithText("登录").assertExists()
+    @Test fun loginGateAndProfileNavigation() {
+        ui.onNodeWithText("登录").assertIsDisplayed()
+        listOf("社区", "衣柜", "我的").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        signInForLayout()
+        ui.onNodeWithContentDescription("菜单").assertDoesNotExist()
+        ui.onNodeWithText("我的").performClick()
+        ui.onNodeWithText("修改用户名").assertIsDisplayed()
+        ui.onNodeWithText("更换头像").assertIsDisplayed()
+        ui.runOnIdle { ViewModelProvider(ui.activity)[Studio::class.java].clearAccount() }
+        ui.onNodeWithText("登录").assertIsDisplayed()
+        ui.onNodeWithText("我的").assertDoesNotExist()
     }
 
-    @Test fun fixtureAddClothesResumesAfterLoginAndShowsConfirmedPiece() {
+    @Test fun fixtureAddClothesAfterLoginAndShowConfirmedPiece() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("fixture") == "true")
         val activity = ui.activity
         val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
         val prefs = activity.getSharedPreferences("wearflow", 0)
-        val previous = prefs.getString("debugServer", null)
+        val previous = prefs.getString("debugCloudServer", null)
         val file = File(activity.cacheDir, "upload-sample.webp")
         fun capture(name: String) {
             if (args.getString("screens") != "true") return
@@ -129,12 +163,12 @@ class WearFlowTest {
         }
         try {
             ui.runOnIdle { studio.server = "http://127.0.0.1:8093" }
-            ui.onNodeWithText("衣柜").performClick()
-            ui.onNodeWithText("添加衣服").performClick()
+            capture("login")
             ui.onNodeWithText("邮箱").performTextInput("owner@example.com")
             ui.onNodeWithText("密码").performTextInput(args.getString("fixturePassword")!!)
             ui.onNodeWithText("登录").performScrollTo().performClick()
             ui.waitUntil(10000) { studio.api != null && !studio.busy }
+            ui.onNodeWithText("添加衣服").performClick()
             ui.onNodeWithText("拍照").assertIsDisplayed()
             ui.onNodeWithText("从相册选择").assertIsDisplayed()
             capture("add-source")
@@ -170,15 +204,15 @@ class WearFlowTest {
             runBlocking { assertTrue(client.list("garments").any { it.value("id") == added.id }) }
         } finally {
             val client = ui.runOnIdle { studio.api }
-            prefs.edit().putString("debugServer", previous).apply()
+            prefs.edit().putString("debugCloudServer", previous).apply()
             file.delete()
             if (client != null) runBlocking { client.request("auth/logout", json()) }
         }
     }
 
-    @Test fun debugServiceIsLocal() {
+    @Test fun debugDefaultsToCloud() {
+        assertEquals("https://114.132.247.164", DEFAULT_SERVER)
         assumeTrue(InstrumentationRegistry.getArguments().getString("checkServer") == "true")
-        assertEquals("http://127.0.0.1:8000", DEFAULT_SERVER)
         runBlocking {
             val client = Api(DEFAULT_SERVER)
             assertEquals("ok", client.request("health").getString("status"))
@@ -194,7 +228,7 @@ class WearFlowTest {
         val activity = ui.activity
         val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
         val prefs = activity.getSharedPreferences("wearflow", 0)
-        val previous = prefs.getString("debugServer", null)
+        val previous = prefs.getString("debugCloudServer", null)
         runBlocking {
             client.request("auth/login", json("email" to "owner@example.com",
                 "password" to args.getString("fixturePassword")!!))
@@ -261,13 +295,62 @@ class WearFlowTest {
                     ui.runOnIdle { studio.changeGroup(top, top.group) }
                 }
             } finally {
-                prefs.edit().putString("debugServer", previous).apply()
+                prefs.edit().putString("debugCloudServer", previous).apply()
                 client.request("auth/logout", json())
             }
         }
     }
 
     // Explicit opt-in only. The disposable local test server replaces the paid AI provider.
+    @Test fun fixtureProfileUpdatesAndLogsOut() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture") == "true")
+        val activity = ui.activity
+        val prefs = activity.getSharedPreferences("wearflow", 0)
+        val previous = prefs.getString("debugCloudServer", null)
+        val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
+        val file = File(activity.cacheDir, "profile-sample.webp")
+        try {
+            val client = Api("http://127.0.0.1:8093")
+            runBlocking {
+                val user = client.request("auth/login", json("email" to "owner@example.com",
+                    "password" to args.getString("fixturePassword")!!))
+                val models = client.list("models")
+                val clothes = client.list("garments")
+                ui.runOnIdle { studio.login(client, user, models, clothes) }
+            }
+            ui.onNodeWithText("我的").performClick()
+            ui.onNodeWithText("修改用户名").performClick()
+            val newName = if (studio.username == "试衣间") "衣橱" else "试衣间"
+            ui.onNodeWithText("用户名").performTextReplacement(newName)
+            ui.onNodeWithText("保存").performClick()
+            ui.waitUntil(8000) { !studio.busy && studio.username == newName }
+            activity.assets.open("$COMMUNITY/0t.webp").use { src -> file.outputStream().use { src.copyTo(it) } }
+            val oldAvatar = studio.avatar
+            ui.runOnIdle { studio.uploadAvatar(Uri.fromFile(file)) }
+            ui.waitUntil(10000) { !studio.busy && studio.avatar.isNotBlank() && studio.avatar != oldAvatar }
+            ui.waitUntil(8000) { ui.onAllNodesWithContentDescription("头像").fetchSemanticsNodes().isNotEmpty() }
+            runBlocking {
+                val profile = client.request("auth/session")
+                assertEquals(newName, profile.getString("username"))
+                assertEquals(studio.avatar, profile.getString("avatar_url"))
+            }
+            if (args.getString("screens") == "true") {
+                val shot = ui.onRoot().captureToImage().asAndroidBitmap()
+                File(activity.cacheDir, "profile.png").outputStream().use {
+                    shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+            ui.onNodeWithText("退出登录").performScrollTo().performClick()
+            ui.waitUntil(8000) { studio.api == null }
+            ui.onNodeWithText("登录").assertIsDisplayed()
+            ui.runOnIdle { assertTrue(studio.garments.isEmpty() && studio.avatar.isBlank()) }
+        } finally {
+            file.delete()
+            prefs.edit().putString("debugCloudServer", previous).apply()
+        }
+    }
+
     @Test fun fixtureLoginUploadConfirmAndTryOn() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("fixture") == "true")
