@@ -23,40 +23,40 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val sample = listOf(
-    R.drawable.item0 to "酒红皮衣", R.drawable.item1 to "黑色短袖",
-    R.drawable.item2 to "牛仔裤", R.drawable.item3 to "黑阔腿裤",
-    R.drawable.item5 to "乐福鞋", R.drawable.item6 to "小白鞋"
-)
-
-private val sampleGroups = sample.indices.groupBy {
-    when (it) {
-        0 -> ClothingGroup.Coat
-        1 -> ClothingGroup.Top
-        2, 3 -> ClothingGroup.Bottom
-        else -> ClothingGroup.Shoes
+@Composable
+fun BundledImage(path: String, title: String?, modifier: Modifier) {
+    val assets = LocalContext.current.assets
+    key(path) {
+        val bitmap by produceState<android.graphics.Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) {
+                assets.open(path).use { BitmapFactory.decodeStream(it) }
+            }
+        }
+        val image = bitmap
+        if (image == null) Spacer(modifier)
+        else Image(image.asImageBitmap(), title, modifier, contentScale = ContentScale.Fit)
     }
 }
 
-private val starterThumbnails = mapOf(
-    "breton" to R.drawable.v1_breton, "sage" to R.drawable.v1_sage,
-    "indigo" to R.drawable.v1_indigo, "sand" to R.drawable.v1_sand,
-    "graphite" to R.drawable.v1_graphite, "chalk" to R.drawable.v1_chalk
-)
+private val starterKeys = setOf("breton", "sage", "indigo", "sand", "graphite", "chalk")
 
 private fun Piece.starterKey(model: JSONObject): String? {
     val path = layers?.value(model.value("image_url")) ?: return null
-    val prefix = "/starter/v1/${model.value("id")}-"
-    return if (path.startsWith(prefix)) path.removePrefix(prefix).removeSuffix(".webp") else null
-}
-
-private fun Studio.picks() = listOf(0, 1, if (jeans) 2 else 3, if (loafers) 4 else 5)
-private fun Studio.pick(i: Int) {
-    if (i in 2..3) jeans = i == 2
-    if (i in 4..5) loafers = i == 4
-    wardrobe = true
-    show()
+    val file = path.substringAfterLast('/')
+    val key = file.removePrefix("${model.value("id")}-").removeSuffix(".webp")
+    return key.takeIf { it in starterKeys && (path == "/starter/v1/$file" || path == "/starter/$COMMUNITY/$file") }
 }
 
 @Composable
@@ -81,19 +81,14 @@ fun Wardrobe(s: Studio) {
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // Keep the light behind the cutout so that it never tints a garment.
-            if (s.demo || s.result?.value("result_url").isNullOrBlank()) {
+            if (s.result?.value("result_url").isNullOrBlank()) {
                 Spacer(Modifier.matchParentSize().offset(x = (-16).dp).padding(end = 50.dp).studioLight())
             }
             // Offset the subject slightly to leave the floating controls clear of the model.
             Column(Modifier.fillMaxSize().padding(end = 66.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-                    if (s.demo) {
-                        val look = if (s.jeans) {
-                            if (s.loafers) R.drawable.look00 else R.drawable.look01
-                        } else if (s.loafers) R.drawable.look10 else R.drawable.look11
-                        Image(painterResource(look), "社区试穿", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    } else LivePortrait(s)
+                    LivePortrait(s)
                 }
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = middle) {
                     Row(Modifier.height(48.dp).clickable { s.show(Panel.Models) }.padding(horizontal = 8.dp),
@@ -101,7 +96,7 @@ fun Wardrobe(s: Studio) {
                         Glyph(R.drawable.ic_person, "切换试穿形象", 18, CyanDeep)
                         Label("切换模特", 13)
                     }
-                    if (!s.demo) TryOnAction(s)
+                    if (s.api != null) TryOnAction(s)
                 }
             }
             GarmentRail(s, Modifier.align(Alignment.CenterEnd).width(76.dp).fillMaxHeight())
@@ -117,6 +112,10 @@ private fun WardrobeLinks(s: Studio) {
 
 @Composable
 private fun TryOnAction(s: Studio) {
+    if (s.chosen.any { it.localOnly }) {
+        Label("本机预览", 13, color = Muted)
+        return
+    }
     val status = s.result?.value("status")
     val label = when (status) {
         "failed", "uncertain" -> "重新试穿"
@@ -132,7 +131,7 @@ private fun TryOnAction(s: Studio) {
 
 @Composable
 private fun GarmentRail(s: Studio, modifier: Modifier) {
-    var selected by rememberSaveable(s.demo, s.model) { mutableStateOf<ClothingGroup?>(null) }
+    var selected by rememberSaveable(s.api, s.model) { mutableStateOf<ClothingGroup?>(null) }
     val categories = rememberLazyListState()
     val itemsState = key(selected) { rememberLazyListState() }
     LaunchedEffect(s.newGarment) {
@@ -162,8 +161,7 @@ private fun GarmentRail(s: Studio, modifier: Modifier) {
         return
     }
 
-    val examples = if (s.demo) sampleGroups[group].orEmpty() else emptyList()
-    val pieces = if (s.demo) emptyList() else s.available.filter { it.group == group }
+    val pieces = s.available.filter { it.group == group }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = { selected = null }) {
             Glyph(R.drawable.ic_back, "返回分类", 23, CyanDeep)
@@ -171,31 +169,62 @@ private fun GarmentRail(s: Studio, modifier: Modifier) {
         Label(group.title, 14, true)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = itemsState, contentPadding = PaddingValues(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            items(examples) { i -> SampleTile(s, i, Modifier.fillMaxWidth()) }
             items(pieces, key = { it.id }) { piece ->
                 PieceTile(s, piece, Modifier.fillMaxWidth()) { s.wear(piece) }
             }
-            if (examples.isEmpty() && pieces.isEmpty()) {
+            if (pieces.isEmpty()) {
                 item { Label("暂无单品", 12, color = Muted) }
             }
         }
-        if (!s.demo) TextButton(onClick = { s.show(Panel.Closet) }) { Label("管理", 13) }
+        if (s.api != null) TextButton(onClick = { s.show(Panel.Closet) }) { Label("管理", 13) }
     }
+}
+
+// Only a layer for the exact installed pose may mask the original outfit.
+private fun Piece.bundledPath(model: JSONObject, guest: Boolean): String? {
+    val key = communityKey ?: starterKey(model) ?: return null
+    val path = "$COMMUNITY/${model.value("id")}-$key.webp"
+    return path.takeIf { guest || layers?.value(model.value("image_url")) == "/starter/$path" }
+}
+
+@Composable
+private fun PortraitBase(res: Int, model: JSONObject, slots: List<String>) {
+    val resources = LocalResources.current
+    val id = model.value("id")
+    val title = model.value("name")
+    if (slots.isEmpty()) {
+        Image(painterResource(res), title, Modifier.fillMaxSize())
+        return
+    }
+    val base by produceState<Bitmap?>(null, id, slots) {
+        value = withContext(Dispatchers.Default) {
+            val options = BitmapFactory.Options().apply { inMutable = true }
+            val portrait = BitmapFactory.decodeResource(resources, res, options)
+            val canvas = Canvas(portrait)
+            val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            for (slot in slots) {
+                val mask = resources.assets.open("$COMMUNITY/$id-keep-$slot.webp").use { BitmapFactory.decodeStream(it) }
+                canvas.drawBitmap(mask, 0f, 0f, keep)
+            }
+            portrait
+        }
+    }
+    base?.let { Image(it.asImageBitmap(), title, Modifier.fillMaxSize()) }
 }
 
 @Composable
 private fun LivePortrait(s: Studio) {
-    val client = s.api ?: return
+    val client = s.api
     val model = s.active ?: return
     val url = model.value("image_url")
     val result = s.result?.value("result_url").orEmpty()
     if (result.isNotEmpty()) {
-        Remote(client, result, model.value("name"), Modifier.fillMaxSize(), 1600)
+        Remote(checkNotNull(client), result, model.value("name"), Modifier.fillMaxSize(), 1600)
         return
     }
     // Only substitute the transparent cutout if the backend still uses the matching v1 pose.
     // A replacement model photo needs its own original canvas and preview layers.
-    val bundled = s.garments.any { it.starterKey(model) != null }
+    val bundled = client == null || s.garments.any { it.starterKey(model) != null }
     val portrait = when {
         !bundled -> null
         s.model == "young-man" -> R.drawable.young_man
@@ -206,10 +235,26 @@ private fun LivePortrait(s: Studio) {
         val h = minOf(maxHeight, maxWidth * 2.25f)
         val canvas = if (portrait == null) Modifier.fillMaxSize() else Modifier.requiredSize(h * 2 / 3, h)
         Box(canvas) {
-            if (portrait == null) Remote(client, url, model.value("name"), Modifier.fillMaxSize(), 1600)
-            else Image(painterResource(portrait), model.value("name"), Modifier.fillMaxSize())
-            s.chosen.reversed().forEach { piece ->
-                key(client, url, piece.id) { Layer(client, model, piece) { s.clearAccount() } }
+            val selected = s.chosen.reversed()
+            val paths = selected.mapNotNull { piece ->
+                piece.bundledPath(model, client == null)?.let { piece.slot to it }
+            }.toMap()
+            if (portrait == null) Remote(checkNotNull(client), url, model.value("name"), Modifier.fillMaxSize(), 1600)
+            else key(portrait) {
+                val masks = paths.map { (slot, path) ->
+                    if (path.endsWith("-2s.webp") && "bottom" !in s.outfit) "boots" else slot
+                }
+                PortraitBase(portrait, model, masks)
+            }
+            selected.forEach { piece ->
+                val path = paths[piece.slot]
+                if (path != null) {
+                    val skirtWithBoots = piece.communityKey == "2b" && paths["shoes"]?.endsWith("-2s.webp") == true
+                    val file = if (skirtWithBoots) "$COMMUNITY/${s.model}-skirt-boots.webp" else path
+                    BundledImage(file, piece.name, Modifier.fillMaxSize())
+                } else {
+                    key(client, url, piece.id) { Layer(checkNotNull(client), model, piece) { s.clearAccount() } }
+                }
             }
         }
     }
@@ -254,32 +299,25 @@ private fun Tile(name: String, on: Boolean, modifier: Modifier, click: () -> Uni
             if (on) Box(Modifier.align(Alignment.TopEnd).size(17.dp).background(CyanDeep, CircleShape),
                 contentAlignment = Alignment.Center) { Label("✓", 11, true, White) }
         }
-        Label(name, 12, on, modifier = Modifier.padding(top = 4.dp))
-    }
-}
-
-@Composable
-private fun SampleTile(s: Studio, i: Int, modifier: Modifier) {
-    Tile(sample[i].second, i in s.picks(), modifier, {
-        if (i >= 2) s.pick(i)
-        else s.notice = "示例上装固定，登录后可换自己的上装"
-    }) {
-        Image(painterResource(sample[i].first), null, Modifier.fillMaxSize())
+        Label(name, 12, on, modifier = Modifier.padding(top = 4.dp), lines = 2)
     }
 }
 
 @Composable
 private fun PieceTile(s: Studio, p: Piece, modifier: Modifier, click: () -> Unit) {
     val key = s.active?.let { p.starterKey(it) }
-    val thumbnail = starterThumbnails[key]
     val label = when (key) {
         "graphite" -> "石墨灰休闲鞋"
         "chalk" -> "米白休闲鞋"
         else -> p.name
     }
     Tile(label, p.id in s.outfit.values, modifier, click) {
-        if (thumbnail == null) Remote(s.api!!, p.image, null, Modifier.fillMaxSize())
-        else Image(painterResource(thumbnail), null, Modifier.fillMaxSize().padding(3.dp))
+        when {
+            p.communityKey?.let { it in s.community } == true ->
+                BundledImage("$COMMUNITY/${p.communityKey}.webp", null, Modifier.fillMaxSize())
+            key != null -> BundledImage("$COMMUNITY/$key.webp", null, Modifier.fillMaxSize())
+            else -> Remote(checkNotNull(s.api), p.image, null, Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -309,7 +347,7 @@ fun Closet(s: Studio) {
         Label(if (editing) "所有模特的单品" else s.active?.value("name").orEmpty(), color = Muted)
         TextButton({ editing = !editing }) { Text(if (editing) "完成" else "编辑分类和适用人群") }
     }
-    val matches = if (editing) s.garments else s.available
+    val matches = if (editing) s.garments.filterNot { it.localOnly } else s.available
     if (matches.isEmpty()) Label("没有找到适合当前模特的单品", color = Muted)
     if (editing) {
         Label("分类仅保存在本机，不改变试穿部位。", 13, color = Muted, lines = 2)
@@ -346,9 +384,8 @@ fun Closet(s: Studio) {
 
 @Composable
 fun Models(s: Studio) {
-    Action("酒红皮衣 · 示例试穿", Modifier.fillMaxWidth(), s.demo) { s.demo = true; s.show() }
     s.models.forEach { model ->
-        Action(model.value("name"), Modifier.fillMaxWidth(), !s.demo && s.model == model.value("id")) {
+        Action(model.value("name"), Modifier.fillMaxWidth(), s.model == model.value("id")) {
             s.selectModel(model); s.show()
         }
     }

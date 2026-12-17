@@ -113,19 +113,34 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
 fun PostDetail(s: Studio) {
     val i = s.detail
     val p = posts[i]
-    Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() / 2 }).clip(round(14))) {
-        Image(painterResource(p.photo), p.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        if (i == 0) Label("●  酒红皮衣  ›", 13, color = White, modifier = Modifier.align(Alignment.CenterEnd)
-            .padding(bottom = 100.dp, end = 16.dp).background(Ink.copy(.65f), CircleShape)
-            .clickable { s.restore("demo:true:true") }.padding(10.dp))
+    val outfit = listOf("${i}t", "${i}b", "${i}s")
+    val inner = when (i) {
+        6 -> "0i"
+        7 -> "4i"
+        else -> "${i}i"
     }
+    val pieces = (outfit + inner).mapNotNull { s.community[it] }
+    Image(painterResource(p.photo), p.title, Modifier.fillMaxWidth().height(
+        with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * .40f }
+    ).clip(round(14)), contentScale = ContentScale.Fit)
     Label(p.title, 18, true, lines = 2)
-    Label("#${p.tag}穿搭    #今日穿搭", color = Muted)
+    Label("点单品试穿 · 只替换对应部位", 13, color = Muted)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        pieces.forEach { piece ->
+            Column(Modifier.weight(1f).clip(round(10)).clickable(enabled = !s.busy) {
+                s.tryCommunity(listOf(piece.id))
+            }, horizontalAlignment = Alignment.CenterHorizontally) {
+                BundledImage("$COMMUNITY/${piece.id}.webp", null, Modifier.fillMaxWidth().aspectRatio(1f)
+                    .border(1.dp, Mist, round(10)).padding(5.dp))
+                Label(piece.name, 12, modifier = Modifier.padding(vertical = 5.dp), lines = 2)
+            }
+        }
+    }
+    Action("试穿整套", Modifier.fillMaxWidth(), enabled = !s.busy) { s.tryCommunity(outfit) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Action(if ("$i" in s.following) "已关注" else "关注", Modifier.weight(1f), false) { s.follow(i) }
         Action(if ("$i" in s.favorites) "已收藏" else "收藏整套", Modifier.weight(1f), false) { s.collect(i) }
     }
-    if (i == 0) Action("试试这件外套", Modifier.fillMaxWidth()) { s.restore("demo:true:true") }
 }
 
 @Composable

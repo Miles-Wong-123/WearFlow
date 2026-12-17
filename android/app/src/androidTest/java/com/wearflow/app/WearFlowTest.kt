@@ -24,30 +24,67 @@ class WearFlowTest {
         ui.onNodeWithContentDescription("返回分类").assertIsDisplayed()
     }
 
-    @Test fun demoKeepsSelectionsAcrossCategories() {
-        ui.onNodeWithText("一件酒红皮衣，搭黑裤子刚刚好").performClick()
-        ui.onNodeWithText("试试这件外套").performScrollTo().performClick()
+    @Test fun communityKeepsOriginalModelAndOtherSlots() {
+        val studio = ui.runOnIdle { ViewModelProvider(ui.activity)[Studio::class.java] }
+        ui.onNodeWithText("衣柜").performClick()
+        ui.onNodeWithText("切换模特").performClick()
+        ui.onNodeWithText("青年男性").performClick()
+        ui.runOnIdle { studio.tryCommunity(listOf("1b", "1s")) }
+        ui.onNodeWithText("社区").performClick()
+        ui.onNodeWithText(posts.first().title).performClick()
+        ui.onNodeWithText("酒红皮衣").performScrollTo().performClick()
+        ui.waitUntil(5000) {
+            ui.onAllNodesWithContentDescription("酒红皮衣").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithContentDescription("青年男性").assertIsDisplayed()
+        ui.runOnIdle {
+            assertEquals(mapOf("top" to "0t", "bottom" to "1b", "shoes" to "1s"), studio.outfit)
+            assertEquals(2, studio.models.size)
+        }
         openGroup("下装")
         ui.onNodeWithText("黑阔腿裤").performClick().assertIsSelected()
-        ui.onNodeWithText("小白鞋").assertDoesNotExist()
         ui.onNodeWithContentDescription("返回分类").performClick()
         openGroup("鞋子")
-        ui.onNodeWithText("黑阔腿裤").assertDoesNotExist()
-        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
+        ui.onNodeWithText("黑色乐福鞋").performClick().assertIsSelected()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         openGroup("下装")
         ui.onNodeWithText("黑阔腿裤").assertIsSelected()
-        ui.onNodeWithContentDescription("返回分类").performClick()
-        openGroup("鞋子")
-        ui.onNodeWithText("小白鞋").assertIsSelected()
+    }
+
+    @Test fun everyPostSupportsOutfitsOnBothOriginalModels() {
+        val studio = ui.runOnIdle { ViewModelProvider(ui.activity)[Studio::class.java] }
+        assertEquals(10, posts.size)
+        for (model in studio.models) {
+            ui.runOnIdle { studio.selectModel(model) }
+            for (index in posts.indices) {
+                ui.runOnIdle {
+                    studio.wardrobe = false
+                    studio.detail = index
+                    studio.show(Panel.Detail)
+                }
+                ui.onNodeWithText("试穿整套").performScrollTo().performClick()
+                ui.runOnIdle {
+                    assertEquals(model.value("id"), studio.model)
+                    assertEquals(listOf("${index}t", "${index}b", "${index}s"), studio.chosen.map { it.id })
+                }
+                ui.waitUntil(6000) {
+                    studio.chosen.all { ui.onAllNodesWithContentDescription(it.name).fetchSemanticsNodes().isNotEmpty() }
+                }
+                if (InstrumentationRegistry.getArguments().getString("screens") == "true") {
+                    val file = File(ui.activity.cacheDir, "${studio.model}-$index.png")
+                    file.outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap()
+                        .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        }
     }
 
     @Test fun wardrobeFloatsCategoriesOverAFixedPortrait() {
         ui.onNodeWithText("衣柜").performClick()
         ui.onNodeWithContentDescription("搜索与语音输入").assertDoesNotExist()
-        listOf("换一套", "保存搭配", "全部单品", "小白鞋").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        listOf("换一套", "保存搭配", "全部单品", "黑色乐福鞋").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
         ui.onNodeWithText("切换模特").assertIsDisplayed()
-        val portrait = ui.onNodeWithContentDescription("社区试穿")
+        val portrait = ui.onNodeWithContentDescription("青年女性")
         val bounds = portrait.fetchSemanticsNode().boundsInRoot
         val rail = ui.onNode(hasScrollAction())
         val railBounds = rail.fetchSemanticsNode().boundsInRoot
@@ -60,7 +97,7 @@ class WearFlowTest {
         ui.onNodeWithText("暂无单品").assertIsDisplayed()
         ui.onNodeWithContentDescription("返回分类").performClick()
         openGroup("鞋子")
-        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
+        ui.onNodeWithText("黑色乐福鞋").performClick().assertIsSelected()
         assertEquals(bounds, portrait.fetchSemanticsNode().boundsInRoot)
         ui.onNodeWithText("切换模特").performClick()
         ui.onNodeWithText("切换试穿形象").assertExists()
@@ -80,7 +117,7 @@ class WearFlowTest {
         val activity = ui.activity
         val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
         val prefs = activity.getSharedPreferences("wearflow", 0)
-        val previous = prefs.getString("server", null)
+        val previous = prefs.getString("debugServer", null)
         val file = File(activity.cacheDir, "upload-sample.webp")
         fun capture(name: String) {
             if (args.getString("screens") != "true") return
@@ -102,7 +139,7 @@ class WearFlowTest {
             ui.onNodeWithText("从相册选择").assertIsDisplayed()
             capture("add-source")
             val before = ui.runOnIdle { studio.garments.map { it.id } }
-            activity.resources.openRawResource(R.drawable.item0).use { src ->
+            activity.assets.open("$COMMUNITY/0t.webp").use { src ->
                 file.outputStream().use { src.copyTo(it) }
             }
             // Supply the same URI that the system picker would return without accessing private photos.
@@ -133,15 +170,15 @@ class WearFlowTest {
             runBlocking { assertTrue(client.list("garments").any { it.value("id") == added.id }) }
         } finally {
             val client = ui.runOnIdle { studio.api }
-            prefs.edit().putString("server", previous).apply()
+            prefs.edit().putString("debugServer", previous).apply()
             file.delete()
             if (client != null) runBlocking { client.request("auth/logout", json()) }
         }
     }
 
-    @Test fun defaultServiceIsAvailableOverHttps() {
+    @Test fun debugServiceIsLocal() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("checkServer") == "true")
-        assertTrue(DEFAULT_SERVER.startsWith("https://"))
+        assertEquals("http://127.0.0.1:8000", DEFAULT_SERVER)
         runBlocking {
             val client = Api(DEFAULT_SERVER)
             assertEquals("ok", client.request("health").getString("status"))
@@ -157,7 +194,7 @@ class WearFlowTest {
         val activity = ui.activity
         val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
         val prefs = activity.getSharedPreferences("wearflow", 0)
-        val previous = prefs.getString("server", null)
+        val previous = prefs.getString("debugServer", null)
         runBlocking {
             client.request("auth/login", json("email" to "owner@example.com",
                 "password" to args.getString("fixturePassword")!!))
@@ -195,6 +232,21 @@ class WearFlowTest {
                         }
                     }
                 }
+                val current = ui.runOnIdle { studio.model }
+                val previousBottom = ui.runOnIdle { studio.outfit["bottom"] }
+                ui.runOnIdle { studio.tryCommunity(listOf("0t")) }
+                ui.waitUntil(8000) { !studio.busy }
+                ui.runOnIdle {
+                    assertEquals(current, studio.model)
+                    assertEquals(previousBottom, studio.outfit["bottom"])
+                    assertEquals("0t", studio.chosen.single { it.slot == "top" }.communityKey)
+                    val snapshot = studio.outfit
+                    studio.tryCommunity(listOf("0t"))
+                    assertEquals(snapshot, studio.outfit)
+                    studio.selectModel(models.first())
+                    assertEquals(snapshot["top"], studio.outfit["top"])
+                    studio.login(client, json("email" to "owner@example.com", "username" to "内测"), models, clothes)
+                }
                 val top = ui.runOnIdle { studio.chosen.first { it.slot == "top" } }
                 try {
                     ui.runOnIdle {
@@ -209,7 +261,7 @@ class WearFlowTest {
                     ui.runOnIdle { studio.changeGroup(top, top.group) }
                 }
             } finally {
-                prefs.edit().putString("server", previous).apply()
+                prefs.edit().putString("debugServer", previous).apply()
                 client.request("auth/logout", json())
             }
         }
@@ -230,7 +282,7 @@ class WearFlowTest {
             val layer = piece.layers!!.getString(model.getString("image_url"))
             assertEquals(1152, client.image(layer, 1600).height)
             val file = File(context.cacheDir, "fixture.webp")
-            context.resources.openRawResource(R.drawable.item0).use { src ->
+            context.assets.open("$COMMUNITY/0t.webp").use { src ->
                 file.outputStream().use { src.copyTo(it) }
             }
             val first = client.upload(context.contentResolver, Uri.fromFile(file), "auto", model.getString("id"))

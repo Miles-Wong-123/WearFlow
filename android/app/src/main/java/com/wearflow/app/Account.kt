@@ -50,7 +50,6 @@ fun Account(s: Studio) {
             s.runTask {
                 s.refreshGarments(current.list("garments").map { it.piece() })
                 s.select(s.chosen.associate { it.slot to it.id })
-                s.demo = false
                 s.wardrobe = true
                 s.show()
             }
@@ -76,7 +75,7 @@ fun Account(s: Studio) {
         Field("服务器地址", s.server) { s.server = it }
         TextButton(onClick = { s.server = DEFAULT_SERVER; expanded = false }) { Text("恢复默认服务器") }
     } else {
-        TextButton(onClick = { expanded = true }) { Text("使用 WearFlow 服务器 · 更改") }
+        TextButton(onClick = { expanded = true }) { Text(if (BuildConfig.DEBUG) "本机调试 · 更改" else "使用 WearFlow 服务器 · 更改") }
     }
     Field("邮箱", email) { email = it }
     if (mode == "注册") Field("用户名（选填）", name) { name = it }
@@ -151,7 +150,6 @@ fun History(s: Studio) {
             else -> "生成失败"
         }
         Row(Modifier.fillMaxWidth().clickable {
-            s.demo = false
             s.model = job.value("model_id")
             val ids = job.getJSONObject("items")
             s.select(s.available.filter { ids.value(it.slot) == it.id }.associate { it.slot to it.id })
