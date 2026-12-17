@@ -48,7 +48,7 @@ fun Account(s: Studio) {
         Label(current.base.toString(), color = Muted)
         Action("同步个人衣柜", Modifier.fillMaxWidth(), enabled = !s.busy) {
             s.runTask {
-                s.garments = current.list("garments").map { it.piece() }
+                s.refreshGarments(current.list("garments").map { it.piece() })
                 s.select(s.chosen.associate { it.slot to it.id })
                 s.demo = false
                 s.wardrobe = true
@@ -69,7 +69,8 @@ fun Account(s: Studio) {
     var code by remember { mutableStateOf("") }
     var cooldown by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
-    Label("登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
+    Label(if (s.panel == Panel.Upload) "先登录个人衣柜，接着拍照或从相册选图，自动抠出衣服。"
+        else "登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
     var expanded by rememberSaveable { mutableStateOf(s.server != DEFAULT_SERVER) }
     if (expanded) {
         Field("服务器地址", s.server) { s.server = it }

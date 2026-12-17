@@ -174,7 +174,7 @@ fun WearFlow(s: Studio) {
                         Panel.Detail -> PostDetail(s)
                         Panel.Closet -> Closet(s)
                         Panel.Models -> Models(s)
-                        Panel.Upload -> Upload(s)
+                        Panel.Upload -> if (s.api == null) Account(s) else Upload(s)
                         Panel.Account -> Account(s)
                         Panel.History -> History(s)
                         Panel.Search -> Search(s) { query = it; follows = false; category = "推荐"; s.show() }

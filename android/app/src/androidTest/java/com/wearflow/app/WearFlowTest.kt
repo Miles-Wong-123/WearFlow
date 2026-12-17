@@ -68,9 +68,75 @@ class WearFlowTest {
 
     @Test fun guestCanReachAccountFromCloset() {
         ui.onNodeWithText("衣柜").performClick()
-        ui.onNodeWithContentDescription("添加衣服").performClick()
-        ui.onNodeWithText("我的账号").assertExists()
+        ui.onNodeWithText("添加衣服").assertIsDisplayed().performClick()
+        ui.onNodeWithText("先登录个人衣柜", substring = true).assertExists()
+        ui.onNodeWithText("从相册选择").assertDoesNotExist()
         ui.onNodeWithText("登录").assertExists()
+    }
+
+    @Test fun fixtureAddClothesResumesAfterLoginAndShowsConfirmedPiece() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture") == "true")
+        val activity = ui.activity
+        val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
+        val prefs = activity.getSharedPreferences("wearflow", 0)
+        val previous = prefs.getString("server", null)
+        val file = File(activity.cacheDir, "upload-sample.webp")
+        fun capture(name: String) {
+            if (args.getString("screens") != "true") return
+            ui.waitForIdle()
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            File(activity.cacheDir, "$name.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        try {
+            ui.runOnIdle { studio.server = "http://127.0.0.1:8093" }
+            ui.onNodeWithText("衣柜").performClick()
+            ui.onNodeWithText("添加衣服").performClick()
+            ui.onNodeWithText("邮箱").performTextInput("owner@example.com")
+            ui.onNodeWithText("密码").performTextInput(args.getString("fixturePassword")!!)
+            ui.onNodeWithText("登录").performScrollTo().performClick()
+            ui.waitUntil(10000) { studio.api != null && !studio.busy }
+            ui.onNodeWithText("拍照").assertIsDisplayed()
+            ui.onNodeWithText("从相册选择").assertIsDisplayed()
+            capture("add-source")
+            val before = ui.runOnIdle { studio.garments.map { it.id } }
+            activity.resources.openRawResource(R.drawable.item0).use { src ->
+                file.outputStream().use { src.copyTo(it) }
+            }
+            // Supply the same URI that the system picker would return without accessing private photos.
+            ui.runOnIdle { studio.photo = Uri.fromFile(file) }
+            ui.waitUntil(5000) {
+                ui.onAllNodesWithContentDescription("已选照片").fetchSemanticsNodes().isNotEmpty()
+            }
+            capture("add-preview")
+            ui.onNodeWithText("上传并自动抠图").performScrollTo().performClick()
+            ui.waitUntil(15000) { studio.upload?.value("status") == "ready" && !studio.busy }
+            ui.runOnIdle {
+                assertEquals("auto", studio.upload?.value("mode"))
+                assertEquals(before, studio.garments.map { it.id })
+            }
+            ui.onNode(isToggleable()).performClick()
+            ui.onNodeWithText("确认加入衣柜（0）").assertIsNotEnabled()
+            ui.onNode(isToggleable()).performClick()
+            ui.onNodeWithText("确认加入衣柜（1）").performScrollTo().performClick()
+            ui.waitUntil(8000) { studio.upload == null && !studio.busy }
+            val added = ui.runOnIdle {
+                assertNull(studio.photo)
+                studio.garments.single { it.id !in before }
+            }
+            ui.onNodeWithContentDescription("返回分类").assertIsDisplayed()
+            ui.onNodeWithText(added.group.title).assertIsDisplayed()
+            ui.onAllNodesWithText(added.name).onFirst().assertIsDisplayed()
+            val client = ui.runOnIdle { checkNotNull(studio.api) }
+            runBlocking { assertTrue(client.list("garments").any { it.value("id") == added.id }) }
+        } finally {
+            val client = ui.runOnIdle { studio.api }
+            prefs.edit().putString("server", previous).apply()
+            file.delete()
+            if (client != null) runBlocking { client.request("auth/logout", json()) }
+        }
     }
 
     @Test fun defaultServiceIsAvailableOverHttps() {

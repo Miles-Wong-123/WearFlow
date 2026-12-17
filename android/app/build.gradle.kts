@@ -10,8 +10,8 @@ android {
         applicationId = "com.wearflow.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = providers.gradleProperty("wearflowVersionCode").orElse("4").get().toInt()
-        versionName = "0.1.4"
+        versionCode = providers.gradleProperty("wearflowVersionCode").orElse("5").get().toInt()
+        versionName = "0.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

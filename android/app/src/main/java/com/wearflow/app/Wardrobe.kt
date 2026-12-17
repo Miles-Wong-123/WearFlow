@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -61,12 +62,21 @@ private fun Studio.pick(i: Int) {
 @Composable
 fun Wardrobe(s: Studio) {
     Column(Modifier.fillMaxSize().background(White).padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = middle) {
-            Label("我的衣柜", 23, true, modifier = Modifier.weight(1f))
-            Label("收藏", modifier = Modifier.clickable { s.show(Panel.Favorites) }.padding(9.dp))
-            Label("我的搭配", modifier = Modifier.clickable { s.show(Panel.Saved) }.padding(9.dp))
-            IconButton({ s.show(if (s.api == null) Panel.Account else Panel.Upload) }) {
-                Glyph(R.drawable.ic_add, "添加衣服", 24, CyanDeep)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 304.dp * LocalDensity.current.fontScale
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = middle) {
+                    Label("我的衣柜", 23, true, modifier = Modifier.weight(1f))
+                    if (!compact) WardrobeLinks(s)
+                    Row(Modifier.clickable { s.show(Panel.Upload) }.padding(vertical = 7.dp)
+                        .border(1.dp, Cyan, CircleShape).background(CyanWash, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = middle, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Glyph(R.drawable.ic_add, null, 18, CyanDeep)
+                        Label("添加衣服", 14, true)
+                    }
+                }
+                if (compact) Row { WardrobeLinks(s) }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -100,6 +110,12 @@ fun Wardrobe(s: Studio) {
 }
 
 @Composable
+private fun WardrobeLinks(s: Studio) {
+    Label("收藏", modifier = Modifier.clickable { s.show(Panel.Favorites) }.padding(horizontal = 6.dp, vertical = 10.dp))
+    Label("我的搭配", modifier = Modifier.clickable { s.show(Panel.Saved) }.padding(horizontal = 6.dp, vertical = 10.dp))
+}
+
+@Composable
 private fun TryOnAction(s: Studio) {
     val status = s.result?.value("status")
     val label = when (status) {
@@ -118,11 +134,18 @@ private fun TryOnAction(s: Studio) {
 private fun GarmentRail(s: Studio, modifier: Modifier) {
     var selected by rememberSaveable(s.demo, s.model) { mutableStateOf<ClothingGroup?>(null) }
     val categories = rememberLazyListState()
+    val itemsState = key(selected) { rememberLazyListState() }
+    LaunchedEffect(s.newGarment) {
+        val newPiece = s.newGarment ?: return@LaunchedEffect
+        if (selected == newPiece.group) itemsState.requestScrollToItem(0)
+        else selected = newPiece.group
+        s.newGarment = null
+    }
     val group = selected
     BackHandler(group != null && s.panel == null) { selected = null }
     if (group == null) {
         BoxWithConstraints(modifier) {
-            val height = (maxHeight / ClothingGroup.entries.size).coerceIn(60.dp, 102.dp)
+            val height = (maxHeight / ClothingGroup.entries.size).coerceIn(54.dp, 102.dp)
             val size = (height * .5f).coerceAtMost(44.dp)
             LazyColumn(Modifier.fillMaxSize(), state = categories,
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -146,7 +169,7 @@ private fun GarmentRail(s: Studio, modifier: Modifier) {
             Glyph(R.drawable.ic_back, "返回分类", 23, CyanDeep)
         }
         Label(group.title, 14, true)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 18.dp),
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = itemsState, contentPadding = PaddingValues(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             items(examples) { i -> SampleTile(s, i, Modifier.fillMaxWidth()) }
             items(pieces, key = { it.id }) { piece ->

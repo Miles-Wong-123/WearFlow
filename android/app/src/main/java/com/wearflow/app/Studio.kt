@@ -88,6 +88,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
     var history by mutableStateOf(emptyList<JSONObject>())
     var result by mutableStateOf<JSONObject?>(null)
     private var operation: String? = null
+    var newGarment by mutableStateOf<Piece?>(null)
     var upload by mutableStateOf<JSONObject?>(null)
     var photo by mutableStateOf<Uri?>(null)
     var auto by mutableStateOf(true)
@@ -141,14 +142,18 @@ class Studio(app: Application) : AndroidViewModel(app) {
         username = user.getString("username")
         api = client
         models = catalog
+        refreshGarments(pieces)
+        selectModel(catalog.firstOrNull { it.value("id") == "young-woman" } ?: catalog.first())
+        wardrobe = true
+        show(if (panel == Panel.Upload) Panel.Upload else null)
+    }
+
+    fun refreshGarments(pieces: List<Piece>) {
         garments = pieces.map { piece ->
             val savedGroup = prefs.getString("$profile/group/${piece.id}", null)
             val group = ClothingGroup.entries.find { it.name == savedGroup }
             if (group == null) piece else piece.copy(group = group)
         }
-        selectModel(catalog.firstOrNull { it.value("id") == "young-woman" } ?: catalog.first())
-        wardrobe = true
-        show()
     }
 
     fun clearAccount() {
@@ -162,10 +167,12 @@ class Studio(app: Application) : AndroidViewModel(app) {
         history = emptyList()
         result = null
         operation = null
+        newGarment = null
         upload = null
+        auto = true
         photo = null
         demo = true
-        show(Panel.Account)
+        show(if (panel == Panel.Upload) Panel.Upload else Panel.Account)
     }
 
     fun selectModel(row: JSONObject) {
@@ -257,10 +264,13 @@ class Studio(app: Application) : AndroidViewModel(app) {
             garments = (added + garments).distinctBy { it.id }
             photo = null
             upload = null
+            auto = true
             demo = false
             wardrobe = true
-            show(Panel.Closet)
-            notice = "已保存 ${added.size} 件单品"
+            newGarment = added.firstOrNull { it.fits(model) }
+            show()
+            notice = if (added.all { it.fits(model) }) "已加入衣柜，共 ${added.size} 件"
+                else "已加入衣柜，共 ${added.size} 件。切换模特可查看其他单品"
         }
     }
 }
