@@ -18,18 +18,27 @@ export function previewKey(model: Model, garment: Garment) {
 
 // The parent keys each instance by both photo versions, so a late response
 // cannot replace a layer for a newer pose, garment or selection.
+function layerModel(model: Model) {
+  return model.pose === 'standing-v1' ? 'young-man' : model.id
+}
+
 function communityLayer(model: Model, garment: Garment) {
   const path = garment.previews?.[model.image_url]
-  return path?.startsWith(`/starter/community-v1/${model.id}-`) ? path : undefined
+  return path?.startsWith(`/starter/community-v1/${layerModel(model)}-`) ? path : undefined
 }
 
 export function portraitMask(model: Model, garments: Garment[]) {
   const hasBottom = garments.some(item => item.category === 'bottom')
   const masks = garments.flatMap(item => {
+    const standingWoman = model.pose === 'standing-v1' && model.id === 'young-woman'
+    const starter = standingWoman && item.category === 'top' && item.previews?.[model.image_url]?.startsWith('/starter/v1/young-man-')
     const path = communityLayer(model, item)
-    if (!path) return []
-    const slot = !hasBottom && path.endsWith('-2s.webp') ? 'boots' : item.category
-    return [`url("/starter/community-v1/${model.id}-keep-${slot}.webp")`]
+    if (!path && !starter) return []
+    const slot = starter ? 'tee'
+      : !hasBottom && path?.endsWith('-2s.webp') ? 'boots' : item.category
+    const prefix = standingWoman && (slot === 'tee' || slot === 'top')
+      ? 'standing-v1/young-woman' : `community-v1/${layerModel(model)}`
+    return [`url("/starter/${prefix}-keep-${slot}.webp")`]
   })
   if (masks.length) return {
     maskImage: masks.join(','), maskSize: 'contain', maskPosition: 'center',
@@ -40,7 +49,7 @@ export function portraitMask(model: Model, garments: Garment[]) {
 export function PreviewLayer({ model, garment, outfit }: { model: Model; garment: Garment; outfit: Garment[] }) {
   const boots = outfit.some(item => communityLayer(model, item)?.endsWith('-2s.webp'))
   const preset = boots && communityLayer(model, garment)?.endsWith('-2b.webp')
-    ? `/starter/community-v1/${model.id}-skirt-boots.webp` : garment.previews?.[model.image_url]
+    ? `/starter/community-v1/${layerModel(model)}-skirt-boots.webp` : garment.previews?.[model.image_url]
   if (preset) return <img className="garment-layer" src={preset} alt={garment.name + '快速预览'}/>
   return <GeneratedLayer model={model} garment={garment}/>
 }

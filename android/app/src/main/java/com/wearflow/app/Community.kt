@@ -54,7 +54,7 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
     Column {
         Row(Modifier.fillMaxWidth().height(53.dp).padding(horizontal = 8.dp), verticalAlignment = middle,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton({ s.show(Panel.Menu) }) { Glyph(R.drawable.ic_menu, "菜单", 25) }
+            Spacer(Modifier.width(48.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(35.dp)) {
                 listOf(true, false).forEach { tab ->
                     val on = follows == tab
@@ -166,13 +166,6 @@ fun Search(s: Studio, search: (String) -> Unit) {
 @Composable
 fun Library(s: Studio, panel: Panel) {
     when (panel) {
-        Panel.Menu -> {
-            Label("版本 ${BuildConfig.VERSION_NAME}", 13, color = Muted)
-            Action(if (s.api == null) "登录个人衣柜" else s.username, Modifier.fillMaxWidth()) { s.show(Panel.Account) }
-            Action("我的收藏", Modifier.fillMaxWidth(), false) { s.show(Panel.Favorites) }
-            Action("我的搭配", Modifier.fillMaxWidth(), false) { s.show(Panel.Saved) }
-            Label("社区为示例内容，关注、点赞和收藏保存在本机。", 13, color = Muted, lines = 3)
-        }
         Panel.Favorites -> {
             if (s.favorites.isEmpty()) Label("点开喜欢的穿搭，选择「收藏整套」", color = Muted)
             s.favorites.forEach { id ->

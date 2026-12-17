@@ -163,3 +163,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS owner_starter_item ON uploads(owner_id, starte
 CREATE TABLE IF NOT EXISTS starter_releases (version text PRIMARY KEY);
 ALTER TABLE starter_items ADD COLUMN IF NOT EXISTS community_key text UNIQUE;
 ALTER TABLE starter_items ADD COLUMN IF NOT EXISTS product_id uuid REFERENCES assets;
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_jpeg bytea;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_version uuid;

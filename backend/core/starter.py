@@ -11,6 +11,9 @@ from backend.core.model_catalog import MODELS
 VERSION = 'v1'
 MEDIA = Path(__file__).resolve().parents[1] / 'starter_media'
 COMMUNITY = 'community-v1'
+STANDING = 'standing-v1'
+STANDING_ASSETS = {'young-man': f'starter/{VERSION}/young-man.webp',
+                   'young-woman': f'starter/{STANDING}/young-woman.webp'}
 COMMUNITY_ITEMS = json.loads((MEDIA / COMMUNITY / 'catalog.json').read_text())
 CATALOG = (
     ('breton', '海军条纹上衣', 'top', '米白', '藏蓝条纹'),
@@ -44,6 +47,27 @@ def install():
             if version == COMMUNITY:
                 refresh_starters(conn)
             conn.execute('INSERT INTO starter_releases(version) VALUES (%s)', (version,))
+
+        if STANDING not in installed:
+            install_standing_pose(conn)
+            conn.execute('INSERT INTO starter_releases(version) VALUES (%s)', (STANDING,))
+
+
+def install_standing_pose(conn):
+    """Keep historical photos intact and never replace a custom studio portrait."""
+    data = (MEDIA / STANDING / 'young-woman.webp').read_bytes()
+    photo = store(conn, 'young-woman.webp', data, 'image/webp', STANDING)
+    with Image.open(BytesIO(data)) as image:
+        image.thumbnail((240, 360), Image.Resampling.LANCZOS)
+        thumb = store(conn, 'young-woman-thumbnail.jpg', db.jpeg(image), 'image/jpeg', STANDING)
+    old = conn.execute('SELECT id FROM assets WHERE object_key=%s', (f'starter/{VERSION}/young-woman.webp',)).fetchone()
+    conn.execute("""UPDATE models SET asset_id=%s,thumbnail_id=%s WHERE id='young-woman' AND asset_id=%s""",
+                 (photo, thumb, old['id']))
+    # Both figures occupy the same 768 × 1152 canvas. Share the exact image URL, including boot variants.
+    conn.execute("""UPDATE starter_layers w SET model_asset_id=%s, image_url=m.image_url
+                    FROM starter_layers m JOIN assets a ON m.model_asset_id=a.id
+                    WHERE w.model_asset_id=%s AND w.garment_asset_id=m.garment_asset_id AND a.object_key=%s""",
+                 (photo, old['id'], STANDING_ASSETS['young-man']))
 
 
 def install_models(conn, root):

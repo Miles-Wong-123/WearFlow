@@ -8,6 +8,7 @@ export interface Model {
   name: string
   image_url: string
   thumbnail_url?: string
+  pose?: string | null
 }
 
 export const audiences = { men: '男装', women: '女装', unisex: '男女共用' } as const

@@ -144,6 +144,53 @@ class BackendWorkflow(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/v1/garments').json()), len(before))
         self.assertNotEqual(add(['0t'])['0t']['id'], first['0t']['id'])
 
+    def test_profile_and_private_avatar_survive_login(self):
+        auth = '/api/v1/auth'
+        self.assertEqual(self.client.patch(auth+'/profile', json={'username':'   '}).status_code, 422)
+        self.assertEqual(self.client.patch(auth+'/profile', json={'username':'x'*33}).status_code, 422)
+        self.assertEqual(self.client.patch(auth+'/profile', json={'username':'  小米  '}).json()['username'], '小米')
+        endpoint = auth+'/avatar'
+        self.assertEqual(self.client.post(endpoint, files={'file':('bad.jpg', b'invalid')}).status_code, 422)
+        url = self.client.post(endpoint, files={'file':('test.jpg', picture(orientation=6))}).json()['avatar_url']
+        self.assertEqual(self.client.get(auth+'/session').json()['avatar_url'], url)
+        with Image.open(BytesIO(self.client.get(url).content)) as image:
+            self.assertEqual(image.size, (12,12))
+            self.assertFalse(image.getexif())
+        self.client.post(auth+'/logout')
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.create_account('reader@example.com')
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(auth+'/profile', json={'username':'小米'}).status_code, 409)
+        user = self.client.post(auth+'/login', json={'email':'owner@example.com','password':'test-only-password'}).json()
+        self.assertEqual((user['username'], user['avatar_url']), ('小米', url))
+        self.client.post(endpoint, files={'file':('new.jpg',picture('red'))}).raise_for_status()
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_standing_models_share_only_compatible_previews(self):
+        models = self.client.get('/api/v1/models').json()
+        self.assertEqual([m['pose'] for m in models], ['standing-v1']*2)
+        self.assertNotEqual(models[0]['image_url'], models[1]['image_url'])
+        items = self.client.post('/api/v1/garments/community', json={'keys':['0t','0b','0s']}).json()['garments']
+        for item in items:
+            self.assertEqual(len(set(item['previews'].values())), 1)
+        upload = self.upload()
+        saved = self.client.post('/api/v1/uploads/'+upload['id']+'/confirm', json={'items':[
+            {'id':upload['candidates'][0]['id'],'category':'top'}]}).json()['garments'][0]
+        def request(mid):
+            return self.client.post('/api/v1/preview-layers', json={'model_id':mid,'garment_id':saved['id']})
+        with ThreadPoolExecutor(2) as pool:
+            both = list(pool.map(request, ('young-woman','young-man')))
+        self.assertEqual(both[0].json()['id'], both[1].json()['id'])
+        with patch.object(ai, 'try_on', return_value=picture('green')) as generate:
+            self.assertTrue(worker.run_one('tryons'))
+            self.assertFalse(worker.run_one('tryons'))
+            generate.assert_called_once()
+        self.assertEqual(self.client.get('/api/v1/tryons').json(), [])
+        db.import_model('young-woman','青年女性',picture('red'))
+        self.assertNotEqual(request('young-woman').json()['id'], both[0].json()['id'])
+        self.client.patch('/api/v1/garments/'+saved['id'],json={'audience':'women'}).raise_for_status()
+        self.assertEqual(request('young-man').status_code, 422)
+
     def test_custom_and_automatic_usernames(self):
         self.assertEqual(self.client.get('/api/auth/session').json().get('username'), '用户1')
         credentials = {'email': 'style@example.com', 'password': 'test-only-password'}

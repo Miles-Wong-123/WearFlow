@@ -41,26 +41,22 @@ fun Field(label: String, value: String, secret: Boolean = false, update: (String
 }
 
 @Composable
-fun Account(s: Studio) {
-    val current = s.api
-    if (current != null) {
-        Label(s.username, 17, true)
-        Label(current.base.toString(), color = Muted)
-        Action("同步个人衣柜", Modifier.fillMaxWidth(), enabled = !s.busy) {
-            s.runTask {
-                s.refreshGarments(current.list("garments").map { it.piece() })
-                s.select(s.chosen.associate { it.slot to it.id })
-                s.wardrobe = true
-                s.show()
-            }
+fun LoginScreen(s: Studio) {
+    Column(Modifier.fillMaxSize().background(White).safeDrawingPadding().imePadding()
+        .verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = middle, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Glyph(R.drawable.ic_hanger, null, 36, CyanDeep)
+            Label("WearFlow", 31, true)
         }
-        Action("退出登录", Modifier.fillMaxWidth(), false, !s.busy) {
-            s.runTask {
-                try { current.request("auth/logout", json()) } finally { s.clearAccount() }
-            }
-        }
-        return
+        Spacer(Modifier.width(112.dp).height(5.dp).lightBar())
+        LoginFields(s)
     }
+}
+
+@Composable
+private fun LoginFields(s: Studio) {
     var mode by rememberSaveable { mutableStateOf("登录") }
     var email by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -68,15 +64,14 @@ fun Account(s: Studio) {
     var code by remember { mutableStateOf("") }
     var cooldown by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
-    Label(if (s.panel == Panel.Upload) "先登录个人衣柜，接着拍照或从相册选图，自动抠出衣服。"
-        else "登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
+    Label(when (mode) {
+        "登录" -> "登录后，查看社区穿搭和你的个人衣柜"
+        "注册" -> "使用邮箱创建你的个人衣柜"
+        else -> "使用邮箱验证码重置密码"
+    }, 15, color = Muted, lines = 2)
+    if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = CyanWash)
+    if (s.alert.isNotBlank()) Label(s.alert, color = MaterialTheme.colorScheme.error, lines = 4)
     var expanded by rememberSaveable { mutableStateOf(s.server != DEFAULT_SERVER) }
-    if (expanded) {
-        Field("服务器地址", s.server) { s.server = it }
-        TextButton(onClick = { s.server = DEFAULT_SERVER; expanded = false }) { Text("恢复默认服务器") }
-    } else {
-        TextButton(onClick = { expanded = true }) { Text(if (BuildConfig.DEBUG) "本机调试 · 更改" else "使用 WearFlow 服务器 · 更改") }
-    }
     Field("邮箱", email) { email = it }
     if (mode == "注册") Field("用户名（选填）", name) { name = it }
     Field(if (mode == "登录") "密码" else "新密码（至少 8 位）", password, true) { password = it }
@@ -110,7 +105,80 @@ fun Account(s: Studio) {
             Action(it, Modifier.weight(1f), false, !s.busy) { mode = it; code = ""; password = ""; s.alert = "" }
         }
     }
-    if (expanded) Label("本机调试用 127.0.0.1 和端口转发。远程连接请填可信的 HTTPS 地址。", 12, color = Muted, lines = 3)
+    if (expanded) {
+        Field("服务器地址", s.server) { s.server = it }
+        TextButton(onClick = { s.server = DEFAULT_SERVER; expanded = false }) { Text("恢复默认服务器") }
+    } else if (BuildConfig.DEBUG) {
+        TextButton(onClick = { expanded = true }) { Text("WearFlow 云端 · 更改服务器") }
+    }
+}
+
+@Composable
+fun EditName(s: Studio) {
+    var name by remember { mutableStateOf(s.username) }
+    Field("用户名", name) { name = it.take(32) }
+    Action("保存", Modifier.fillMaxWidth(), enabled = !s.busy && name.isNotBlank() && name.trim() != s.username) {
+        s.rename(name)
+    }
+}
+
+@Composable
+fun Profile(s: Studio) {
+    val client = s.api ?: return
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && s.api === client) s.uploadAvatar(uri)
+    }
+    fun chooseAvatar() = picker.launch(androidx.activity.result.PickVisualMediaRequest(
+        ActivityResultContracts.PickVisualMedia.ImageOnly))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Label("我的", 25, true)
+        Row(Modifier.fillMaxWidth().clip(round(22)).background(CyanWash).padding(18.dp),
+            verticalAlignment = middle, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(78.dp).clip(CircleShape).background(White)
+                .clickable(enabled = !s.busy) { chooseAvatar() }, contentAlignment = Alignment.Center) {
+                if (s.avatar.isBlank()) Glyph(R.drawable.ic_person, "上传头像", 38, CyanDeep)
+                else key(s.avatar) { Remote(client, s.avatar, "头像", Modifier.fillMaxSize()) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Label(s.username, 21, true)
+                Label(s.email, 13, color = Muted, lines = 2)
+                Label("更换头像", 14, true, CyanDeep, Modifier.clickable(enabled = !s.busy) { chooseAvatar() }
+                    .padding(vertical = 6.dp))
+            }
+        }
+        Column {
+            ProfileLink("修改用户名") { s.show(Panel.EditName) }
+            ProfileLink("我的衣柜") { s.tab = Tab.Wardrobe }
+            ProfileLink("我的收藏") { s.show(Panel.Favorites) }
+            ProfileLink("我的搭配") { s.show(Panel.Saved) }
+            ProfileLink("试穿记录") { s.show(Panel.History) }
+        }
+        Action("同步个人衣柜", Modifier.fillMaxWidth(), enabled = !s.busy) {
+            s.runTask {
+                s.refreshGarments(client.list("garments").map { it.piece() })
+                s.select(s.chosen.associate { it.slot to it.id })
+                s.tab = Tab.Wardrobe
+            }
+        }
+        Action("退出登录", Modifier.fillMaxWidth(), false, !s.busy) {
+            s.runTask {
+                try { client.request("auth/logout", json()) } finally { s.clearAccount() }
+            }
+        }
+        Label("WearFlow ${BuildConfig.VERSION_NAME}", 12, color = Muted,
+            modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun ProfileLink(title: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp),
+        verticalAlignment = middle) {
+        Label(title, 16, modifier = Modifier.weight(1f))
+        Glyph(R.drawable.ic_next, null, 18, Muted)
+    }
+    HorizontalDivider(color = Mist)
 }
 
 @Composable
@@ -154,7 +222,7 @@ fun History(s: Studio) {
             val ids = job.getJSONObject("items")
             s.select(s.available.filter { ids.value(it.slot) == it.id }.associate { it.slot to it.id })
             s.result = job
-            s.wardrobe = true
+            s.tab = Tab.Wardrobe
             s.show()
         }, verticalAlignment = middle) {
             Remote(client, job.value("result_url").ifEmpty { job.value("model_url") },
