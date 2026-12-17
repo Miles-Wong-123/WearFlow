@@ -161,3 +161,5 @@ CREATE TABLE IF NOT EXISTS starter_layers (
 ALTER TABLE uploads ADD COLUMN IF NOT EXISTS starter_asset_id uuid REFERENCES starter_items;
 CREATE UNIQUE INDEX IF NOT EXISTS owner_starter_item ON uploads(owner_id, starter_asset_id);
 CREATE TABLE IF NOT EXISTS starter_releases (version text PRIMARY KEY);
+ALTER TABLE starter_items ADD COLUMN IF NOT EXISTS community_key text UNIQUE;
+ALTER TABLE starter_items ADD COLUMN IF NOT EXISTS product_id uuid REFERENCES assets;

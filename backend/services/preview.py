@@ -58,6 +58,37 @@ def refine_hem(mask, worn):
     return mask
 
 
+def clean_mask(mask):
+    """Discard isolated noise without filling the space between limbs or the two shoes."""
+    h, w = mask.shape
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(closed)
+    keep = stats[:, cv2.CC_STAT_AREA] >= w*h*.0005
+    keep[0] = False
+    cleaned = np.uint8(keep[labels])*255
+    # Repair only pinholes. Filling all external contours also fills cuffs and leg gaps.
+    _, holes, stats, _ = cv2.connectedComponentsWithStats(255-cleaned)
+    small = stats[:, cv2.CC_STAT_AREA] < w*h*.00035
+    small[0] = False
+    cleaned[small[holes]] = 255
+    return cleaned
+
+
+def edge_alpha(worn, mask):
+    """Guide a narrow feather by the actual fabric boundary instead of bleeding into the studio."""
+    def mean(pixels):
+        return cv2.boxFilter(pixels, -1, (5, 5))
+
+    intensity = cv2.cvtColor(worn, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+    matte = mask.astype(np.float32) / 255
+    avg, coverage = mean(intensity), mean(matte)
+    slope = (mean(intensity * matte) - avg * coverage) / (mean(intensity**2) - avg**2 + .001)
+    edge = mean(slope) * intensity + mean(coverage - slope * avg)
+    alpha = np.uint8(np.clip((edge - .16) / .68, 0, 1) * 255)
+    return cv2.GaussianBlur(alpha, (3, 3), .54)
+
+
 def make_layer(reference_bytes, worn_bytes, slot):
     with Image.open(BytesIO(reference_bytes)) as photo:
         reference = np.asarray(photo.convert('RGB'))
@@ -74,20 +105,13 @@ def make_layer(reference_bytes, worn_bytes, slot):
     mask = np.uint8(diff > np.maximum(18, noise[:, None]+12))*255
     mask[:int(start*h)] = mask[int(end*h):] = 0
     mask[:, :margin] = mask[:, -margin:] = 0
-    radius = max(3, round(w*.012) | 1)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (radius, radius))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    mask.fill(0)
-    for contour in contours:
-        if cv2.contourArea(contour) >= w*h*.0008:
-            cv2.drawContours(mask, [contour], -1, 255, cv2.FILLED)
+    mask = clean_mask(mask)
     if slot == 'top':
         mask = refine_hem(mask, worn)
     if cv2.countNonZero(mask) < w*h*.002:
         raise ValueError('无法从穿着图中提取清晰的衣物区域。')
     rgba = Image.fromarray(worn)
-    rgba.putalpha(Image.fromarray(cv2.GaussianBlur(mask, (3, 3), .65)))
+    rgba.putalpha(Image.fromarray(edge_alpha(worn, mask)))
     stream = BytesIO()
     rgba.paste((0, 0, 0, 0), mask=rgba.getchannel('A').point(lambda a: 255 if a == 0 else 0))
     rgba.save(stream, format='PNG')

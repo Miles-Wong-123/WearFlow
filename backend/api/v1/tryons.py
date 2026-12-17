@@ -100,7 +100,9 @@ def create_tryon(body: Outfit, owner: Owner):
                             '模特不存在')
         items = {}
         for category, garment_id in body.items.items():
-            item = require_row(conn.execute('SELECT category,asset_id,audience FROM account_garments WHERE id=%s AND owner_id=%s FOR SHARE',
+            item = require_row(conn.execute('''SELECT g.category,coalesce(s.product_id,g.asset_id) AS asset_id,g.audience
+                FROM account_garments g LEFT JOIN starter_items s ON s.asset_id=g.asset_id
+                WHERE g.id=%s AND g.owner_id=%s FOR SHARE OF g''',
                                             (garment_id, owner)).fetchone(), '单品不存在')
             require_compatible(body.model_id, item['audience'])
             if item['category'] != category:
