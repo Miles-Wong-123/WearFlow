@@ -37,6 +37,17 @@ class WearFlowTest {
         ui.onNodeWithText("登录").assertExists()
     }
 
+    @Test fun defaultServiceIsAvailableOverHttps() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("checkServer") == "true")
+        assertTrue(DEFAULT_SERVER.startsWith("https://"))
+        runBlocking {
+            val client = Api(DEFAULT_SERVER)
+            assertEquals("ok", client.request("health").getString("status"))
+            val failure = runCatching { client.list("garments") }.exceptionOrNull()
+            assertEquals(401, (failure as? ApiError)?.code)
+        }
+    }
+
     // Explicit opt-in only. The disposable local test server replaces the paid AI provider.
     @Test fun fixtureLoginUploadConfirmAndTryOn() {
         val args = InstrumentationRegistry.getArguments()
