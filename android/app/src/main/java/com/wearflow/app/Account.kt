@@ -28,8 +28,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = CyanDeep, cursorColor = CyanDeep, unfocusedBorderColor = Ink.copy(.32f)
+)
+
+@Composable
 fun Field(label: String, value: String, secret: Boolean = false, update: (String) -> Unit) {
     OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        colors = fieldColors(),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text))
 }
@@ -42,7 +48,7 @@ fun Account(s: Studio) {
         Label(current.base.toString(), color = Muted)
         Action("同步个人衣柜", Modifier.fillMaxWidth(), enabled = !s.busy) {
             s.runTask {
-                s.garments = current.list("garments").map { it.piece() }
+                s.refreshGarments(current.list("garments").map { it.piece() })
                 s.select(s.chosen.associate { it.slot to it.id })
                 s.demo = false
                 s.wardrobe = true
@@ -63,8 +69,15 @@ fun Account(s: Studio) {
     var code by remember { mutableStateOf("") }
     var cooldown by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
-    Label("登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
-    Field("服务器地址", s.server) { s.server = it }
+    Label(if (s.panel == Panel.Upload) "先登录个人衣柜，接着拍照或从相册选图，自动抠出衣服。"
+        else "登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
+    var expanded by rememberSaveable { mutableStateOf(s.server != DEFAULT_SERVER) }
+    if (expanded) {
+        Field("服务器地址", s.server) { s.server = it }
+        TextButton(onClick = { s.server = DEFAULT_SERVER; expanded = false }) { Text("恢复默认服务器") }
+    } else {
+        TextButton(onClick = { expanded = true }) { Text("使用 WearFlow 服务器 · 更改") }
+    }
     Field("邮箱", email) { email = it }
     if (mode == "注册") Field("用户名（选填）", name) { name = it }
     Field(if (mode == "登录") "密码" else "新密码（至少 8 位）", password, true) { password = it }
@@ -98,7 +111,7 @@ fun Account(s: Studio) {
             Action(it, Modifier.weight(1f), false, !s.busy) { mode = it; code = ""; password = ""; s.alert = "" }
         }
     }
-    Label("本机调试用 127.0.0.1 和端口转发。远程连接请填可信的 HTTPS 地址。", 12, color = Muted, lines = 3)
+    if (expanded) Label("本机调试用 127.0.0.1 和端口转发。远程连接请填可信的 HTTPS 地址。", 12, color = Muted, lines = 3)
 }
 
 @Composable
@@ -128,7 +141,7 @@ fun History(s: Studio) {
         catch (e: Exception) { s.alert = e.hint() }
         finally { loading = false }
     }
-    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = CyanWash)
     else if (s.history.isEmpty()) Label("还没有生成过试穿图", color = Muted)
     s.history.forEach { job ->
         val status = when (job.value("status")) {
@@ -157,7 +170,7 @@ fun History(s: Studio) {
                         save.launch("WearFlow-${job.value("id")}.png")
                     }, enabled = !s.busy) { Text("下载图片") }
                 }
-                if (job.value("error").isNotBlank()) Label(job.value("error"), 12, color = Rose, lines = 3)
+                if (job.value("error").isNotBlank()) Label(job.value("error"), 12, color = Ink, lines = 3)
             }
         }
     }

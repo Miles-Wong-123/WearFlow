@@ -61,7 +61,7 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
                     Box(Modifier.fillMaxHeight().clickable { follow(tab) }, contentAlignment = Alignment.Center) {
                         Label(if (tab) "关注" else "发现", 18, on, if (on) Ink else Muted)
                         if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                            .size(29.dp, 3.dp).background(Rose, CircleShape))
+                            .size(36.dp, 5.dp).lightBar())
                     }
                 }
             }
@@ -80,7 +80,7 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
             Label(if (follows) "在穿搭详情里关注喜欢的作者" else "没有匹配的穿搭，换个关键词试试",
                 color = Muted, modifier = Modifier.padding(24.dp))
         }
-        Row(Modifier.background(Mist).verticalScroll(scroll).padding(5.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.verticalScroll(scroll).padding(horizontal = 10.dp, vertical = 5.dp), Arrangement.spacedBy(10.dp)) {
             repeat(2) { col ->
                 Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                     feed.filterIndexed { index, _ -> index % 2 == col }.forEach { i ->
@@ -96,9 +96,9 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
                                 Image(painterResource(avatars[i % 4]), null, Modifier.size(22.dp).clip(CircleShape))
                                 Label(post.author, 12, color = Muted, modifier = Modifier.weight(1f).padding(start = 5.dp))
                                 Row(Modifier.fillMaxHeight().clickable { s.like(i) }, verticalAlignment = middle) {
-                                    val tint = if (liked) Rose else Muted
-                                    Glyph(R.drawable.ic_heart, if (liked) "取消点赞" else "点赞", 18, tint)
-                                    Label(" " + (post.count + if (liked) 1 else 0), 12, liked, tint)
+                                    val tint = if (liked) CyanDeep else Muted
+                                    Glyph(if (liked) R.drawable.ic_liked else R.drawable.ic_heart, if (liked) "取消点赞" else "点赞", 18, tint)
+                                    Label(" " + (post.count + if (liked) 1 else 0), 12, liked, if (liked) Ink else Muted)
                                 }
                             }
                         }
@@ -135,7 +135,7 @@ fun Search(s: Studio, search: (String) -> Unit) {
         it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { word -> text = word }
     }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text(if (s.wardrobe) "搜索颜色、单品或类别" else "搜索作者、风格或穿搭") },
+        colors = fieldColors(), placeholder = { Text("搜索作者、风格或穿搭") },
         trailingIcon = {
             IconButton({
                 try {
@@ -145,15 +145,14 @@ fun Search(s: Studio, search: (String) -> Unit) {
                 } catch (_: android.content.ActivityNotFoundException) { s.alert = "此设备未安装语音识别，请直接输入" }
             }) { Glyph(R.drawable.ic_mic, "语音输入") }
         })
-    if (!s.wardrobe) Action("搜索", Modifier.fillMaxWidth()) { search(text.trim()) }
-    else if (s.demo) DemoItems(s, text)
-    else Closet(s, text)
+    Action("搜索", Modifier.fillMaxWidth()) { search(text.trim()) }
 }
 
 @Composable
 fun Library(s: Studio, panel: Panel) {
     when (panel) {
         Panel.Menu -> {
+            Label("版本 ${BuildConfig.VERSION_NAME}", 13, color = Muted)
             Action(if (s.api == null) "登录个人衣柜" else s.username, Modifier.fillMaxWidth()) { s.show(Panel.Account) }
             Action("我的收藏", Modifier.fillMaxWidth(), false) { s.show(Panel.Favorites) }
             Action("我的搭配", Modifier.fillMaxWidth(), false) { s.show(Panel.Saved) }
@@ -171,7 +170,7 @@ fun Library(s: Studio, panel: Panel) {
         }
         Panel.Saved -> {
             if (s.api != null) Action("查看试穿记录", Modifier.fillMaxWidth()) { s.show(Panel.History) }
-            if (s.saved.isEmpty()) Label("在衣柜选好单品后，点「保存搭配」", color = Muted)
+            if (s.saved.isEmpty()) Label("暂无历史搭配", color = Muted)
             s.saved.forEach { key ->
                 val fields = key.split(':')
                 val title = if (fields[0] == "demo") "酒红皮衣 · " +

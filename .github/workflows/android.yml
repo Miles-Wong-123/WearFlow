@@ -13,19 +13,81 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
       - name: Build and check
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
-      - uses: actions/upload-artifact@v4
+        run: |
+          ./gradlew --no-daemon -PwearflowVersionCode="$((1000 + GITHUB_RUN_NUMBER))" \
+            :app:assembleBeta :app:lintBeta :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v7
         with:
-          name: WearFlow-debug-${{ github.run_number }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: unsigned-beta
+          path: android/app/build/outputs/apk/beta/app-beta-unsigned.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/dev'
+    environment: android-beta
+    concurrency: wearflow-beta-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-beta
+      # No checkout or Gradle execution in this job. Only apksigner needs secrets.
+      - name: Sign Android beta
+        env:
+          SIGNING_KEY: ${{ secrets.WEARFLOW_BETA_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.WEARFLOW_BETA_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$key"
+          unset SIGNING_KEY
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias wearflow-beta \
+            --ks-pass env:SIGNING_PASSWORD --out WearFlow.apk app-beta-unsigned.apk
+          unset SIGNING_PASSWORD
+          "$tools/apksigner" verify --print-certs WearFlow.apk > certificate.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 2356a55cae7d60d592b234258415c301732046975d710f33e7a5b164aa28bae0' certificate.txt
+          "$tools/aapt" dump badging WearFlow.apk > package.txt
+          grep -F "package: name='com.wearflow.app.beta' versionCode='$((1000 + GITHUB_RUN_NUMBER))'" package.txt
+          version=$(sed -n "s/^package: .*versionName='\\([^']*\\)'.*/\\1/p" package.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sha256sum WearFlow.apk > WearFlow.apk.sha256
+      - name: Publish public beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          tag="android-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Already published $tag"
+            exit 0
+          fi
+          cat > notes.md <<NOTES
+          Android 9 及以上。下载下方的 **WearFlow.apk**，安装后打开「WearFlow 内测」。
+          首次安装可以与旧调试版共存。后续内测包可直接覆盖安装，请勿卸载旧内测版。
+          默认连接 WearFlow 服务器。请用各自的账号登录，AI 试穿会使用实际服务。
+          [提交反馈](https://github.com/$GITHUB_REPOSITORY/issues/new?template=android-feedback.yml) 时请注明 $VERSION，勿上传私人照片或登录信息。
+          NOTES
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+            --title "WearFlow 内测 $VERSION" --notes-file notes.md WearFlow.apk WearFlow.apk.sha256
