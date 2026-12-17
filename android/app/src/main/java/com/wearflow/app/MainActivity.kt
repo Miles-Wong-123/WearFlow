@@ -29,10 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 
-val Ink = Color(0xFF19191F)
-val Muted = Color(0xFF73737D)
-val Rose = Color(0xFFEE3154)
-val Mist = Color(0xFFF4F4F6)
+val Ink = Color.Black
+val Muted = Ink.copy(alpha = .62f)
+val Mist = Ink.copy(alpha = .09f)
 val White = Color.White
 val middle = Alignment.CenterVertically
 fun round(radius: Int) = RoundedCornerShape(radius.dp)
@@ -43,8 +42,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.light(0, 0),
             navigationBarStyle = androidx.activity.SystemBarStyle.light(0, 0))
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Rose, onSurface = Ink,
-                background = White, surface = White, surfaceContainerLow = White)) {
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = Ink, onPrimary = White, primaryContainer = Ink, onPrimaryContainer = White,
+                secondary = Ink, onSecondary = White, secondaryContainer = White, onSecondaryContainer = Ink,
+                tertiary = Ink, onTertiary = White, background = White, onBackground = Ink,
+                surface = White, onSurface = Ink, surfaceTint = Ink, surfaceVariant = White,
+                surfaceContainerLow = White, surfaceContainerHigh = White, onSurfaceVariant = Muted,
+                outline = Muted, outlineVariant = Mist, error = Ink, onError = White,
+                inverseSurface = Ink, inverseOnSurface = White, inversePrimary = White
+            )) {
                 WearFlow(viewModel())
             }
         }
@@ -67,7 +73,8 @@ fun Glyph(icon: Int, title: String?, size: Int = 22, color: Color = Ink) {
 fun Action(title: String, modifier: Modifier = Modifier, primary: Boolean = true,
            enabled: Boolean = true, icon: Int? = null, click: () -> Unit) {
     val tint = if (!enabled) Muted else if (primary) White else Ink
-    Row(modifier.heightIn(min = 46.dp).clip(CircleShape).background(if (enabled && primary) Rose else Mist)
+    Row(modifier.heightIn(min = 46.dp).clip(CircleShape).background(if (enabled && primary) Ink else White)
+        .border(1.dp, if (enabled) Ink else Mist, CircleShape)
         .clickable(enabled = enabled, onClick = click).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = middle, horizontalArrangement = Arrangement.Center) {
         if (icon != null) { Glyph(icon, null, 18, tint); Spacer(Modifier.width(6.dp)) }
@@ -87,7 +94,7 @@ fun Remote(client: Api, url: String, title: String?, modifier: Modifier, size: I
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it.asImageBitmap(), title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        if (failed) Label("重载", 12, color = Rose, modifier = Modifier.clickable { retry++ })
+        if (failed) Label("重载", 12, color = Ink, modifier = Modifier.clickable { retry++ })
     }
 }
 
@@ -110,20 +117,20 @@ fun WearFlow(s: Studio) {
     Column(Modifier.fillMaxSize().background(White).safeDrawingPadding()) {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         if (s.alert.isNotBlank() && s.panel == null) {
-            Label(s.alert + "  ×", 13, color = Rose, modifier = Modifier.clickable { s.alert = "" }.padding(8.dp), lines = 3)
+            Label(s.alert + "  ×", 13, color = Ink, modifier = Modifier.clickable { s.alert = "" }.padding(8.dp), lines = 3)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (s.wardrobe) Wardrobe(s)
             else Community(s, feedState, category, follows, query,
                 { category = it; query = "" }, { follows = it; category = "推荐"; query = "" })
         }
-        HorizontalDivider(color = Color(0xffeeeeef))
+        HorizontalDivider(color = Mist)
         Row(Modifier.height(57.dp)) {
             listOf(false, true).forEach { ward ->
                 val selected = s.wardrobe == ward
                 Row(Modifier.weight(1f).fillMaxHeight().clickable { s.wardrobe = ward },
                     verticalAlignment = middle, horizontalArrangement = Arrangement.Center) {
-                    Glyph(if (ward) R.drawable.ic_hanger else R.drawable.ic_compass, null, 23, if (selected) Rose else Muted)
+                    Glyph(if (ward) R.drawable.ic_hanger else R.drawable.ic_compass, null, 23, if (selected) Ink else Muted)
                     Spacer(Modifier.width(7.dp))
                     Label(if (ward) "衣柜" else "社区", 17, selected, if (selected) Ink else Muted)
                 }
@@ -147,11 +154,11 @@ fun WearFlow(s: Studio) {
                             Panel.Saved -> "我的搭配"
                             Panel.Favorites -> "我的收藏"
                             Panel.History -> "试穿记录"
-                            Panel.Search -> if (s.wardrobe) "查找衣物" else "搜索穿搭"
+                            Panel.Search -> "搜索穿搭"
                         }, 21, true, modifier = Modifier.weight(1f))
                         Label("关闭", color = Muted, modifier = Modifier.clickable { s.show() }.padding(8.dp))
                     }
-                    if (s.alert.isNotBlank()) Label(s.alert, 14, color = Rose, lines = 5)
+                    if (s.alert.isNotBlank()) Label(s.alert, 14, color = Ink, lines = 5)
                     when (panel) {
                         Panel.Detail -> PostDetail(s)
                         Panel.Closet -> Closet(s)

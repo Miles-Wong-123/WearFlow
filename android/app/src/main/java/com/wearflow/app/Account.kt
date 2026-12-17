@@ -163,7 +163,7 @@ fun History(s: Studio) {
                         save.launch("WearFlow-${job.value("id")}.png")
                     }, enabled = !s.busy) { Text("下载图片") }
                 }
-                if (job.value("error").isNotBlank()) Label(job.value("error"), 12, color = Rose, lines = 3)
+                if (job.value("error").isNotBlank()) Label(job.value("error"), 12, color = Ink, lines = 3)
             }
         }
     }

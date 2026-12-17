@@ -127,9 +127,9 @@ fun Upload(s: Studio) {
         }
         val picked = drafts.filter { it.picked }
         val ready = picked.all { it.audience in audiences && it.category in slots }
-        if (!ready) Label("请选择类别和适用人群", color = Rose)
+        if (!ready) Label("请选择类别和适用人群", color = Ink)
         Action("确认入库（${picked.size}）", Modifier.fillMaxWidth(),
             enabled = ready && picked.isNotEmpty() && !s.busy) { s.confirm(picked.map { it.data() }) }
-    } else Label(upload.value("error").ifBlank { "识别未完成，可改用手动录入" }, color = Rose, lines = 5)
+    } else Label(upload.value("error").ifBlank { "识别未完成，可改用手动录入" }, color = Ink, lines = 5)
     if (!s.busy) Action("重新选择", Modifier.fillMaxWidth(), false) { s.upload = null; s.alert = "" }
 }

@@ -11,7 +11,7 @@ android {
         minSdk = 28
         targetSdk = 37
         versionCode = providers.gradleProperty("wearflowVersionCode").orElse("2").get().toInt()
-        versionName = "0.1.1"
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

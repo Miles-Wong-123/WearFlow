@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.ViewModelProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.junit.Assert.*
@@ -20,14 +22,32 @@ class WearFlowTest {
         ui.onNodeWithText("一件酒红皮衣，搭黑裤子刚刚好").performClick()
         ui.onNodeWithText("试试这件外套").performScrollTo().performClick()
         ui.waitForIdle()
-        ui.onNodeWithText("黑阔腿裤").performClick()
-        ui.onNodeWithText("小白鞋").performClick()
-        ui.onNodeWithText("保存搭配").performScrollTo().performClick()
+        val rail = ui.onNode(hasScrollAction())
+        rail.performScrollToNode(hasText("黑阔腿裤"))
+        ui.onNodeWithText("黑阔腿裤").performClick().assertIsSelected()
+        rail.performScrollToNode(hasText("小白鞋"))
+        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
+        ui.onNodeWithText("保存搭配").performClick()
         ui.onNodeWithText("换一套").performClick()
-        ui.onNodeWithText("我的搭配").performScrollTo().performClick()
+        ui.onNodeWithText("我的搭配").performClick()
         ui.onNodeWithText("酒红皮衣 · 黑阔腿裤 · 小白鞋", substring = true).performClick()
-        ui.onNodeWithText("已保存").performScrollTo().performClick()
+        ui.onNodeWithText("已保存").performClick()
         ui.onNodeWithText("保存搭配").assertExists()
+    }
+
+    @Test fun wardrobeUsesRightHandRailAndKeepsThePortraitFixed() {
+        ui.onNodeWithText("衣柜").performClick()
+        ui.onNodeWithText("明天去爬山，穿什么？").assertDoesNotExist()
+        ui.onNodeWithContentDescription("搜索与语音输入").assertDoesNotExist()
+        val portrait = ui.onNodeWithContentDescription("社区试穿")
+        val bounds = portrait.fetchSemanticsNode().boundsInRoot
+        val rail = ui.onNode(hasScrollAction())
+        assertTrue(rail.fetchSemanticsNode().boundsInRoot.left >= bounds.right)
+        rail.performScrollToNode(hasText("小白鞋"))
+        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
+        assertEquals(bounds, portrait.fetchSemanticsNode().boundsInRoot)
+        ui.onNodeWithText("全部单品").assertIsDisplayed()
+        ui.onNodeWithText("换一套").assertIsDisplayed()
     }
 
     @Test fun guestCanReachAccountFromCloset() {
@@ -45,6 +65,50 @@ class WearFlowTest {
             assertEquals("ok", client.request("health").getString("status"))
             val failure = runCatching { client.list("garments") }.exceptionOrNull()
             assertEquals(401, (failure as? ApiError)?.code)
+        }
+    }
+
+    @Test fun fixtureWardrobeSupportsBothStudioModels() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture") == "true")
+        val client = Api("http://127.0.0.1:8093")
+        val activity = ui.activity
+        val studio = ui.runOnIdle { ViewModelProvider(activity)[Studio::class.java] }
+        val prefs = activity.getSharedPreferences("wearflow", 0)
+        val previous = prefs.getString("server", null)
+        runBlocking {
+            client.request("auth/login", json("email" to "owner@example.com",
+                "password" to args.getString("fixturePassword")!!))
+            try {
+                val models = client.list("models")
+                val clothes = client.list("garments").filter { it.has("previews") }
+                ui.runOnIdle {
+                    studio.login(client, json("email" to "owner@example.com", "username" to "内测"),
+                        models, clothes)
+                }
+                for (model in models) {
+                    ui.runOnIdle { studio.selectModel(model) }
+                    ui.onNodeWithText("生成试穿").assertIsDisplayed()
+                    ui.onNodeWithText("换一套").performClick()
+                    ui.runOnIdle { assertEquals(slots.keys, studio.outfit.keys) }
+                    ui.onNodeWithContentDescription(model.getString("name")).assertIsDisplayed()
+                    val names = ui.runOnIdle { studio.chosen.map { it.name } }
+                    ui.waitUntil(8000) {
+                        names.all { ui.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty() }
+                    }
+                    val portrait = ui.onNodeWithContentDescription(model.getString("name")).captureToImage().asAndroidBitmap()
+                    assertEquals(android.graphics.Color.WHITE, portrait.getPixel(3, 3))
+                    if (args.getString("screens") == "true") {
+                        val shot = ui.onRoot().captureToImage().asAndroidBitmap()
+                        File(activity.cacheDir, model.getString("id") + ".png").outputStream().use {
+                            shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    }
+                }
+            } finally {
+                prefs.edit().putString("server", previous).apply()
+                client.request("auth/logout", json())
+            }
         }
     }
 
