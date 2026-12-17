@@ -32,6 +32,7 @@ fun json(vararg fields: Pair<String, Any>) = JSONObject(mapOf(*fields))
 class ApiError(val code: Int, message: String) : IOException(message)
 
 class Api(address: String) {
+    @Volatile var onSessionExpired: (() -> Unit)? = null
     val base = address.trim().trimEnd('/').toHttpUrl().also {
         require((it.isHttps || it.host in listOf("localhost", "127.0.0.1")) &&
             it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/" &&
@@ -65,6 +66,7 @@ class Api(address: String) {
             (if (body == null) client else writer).newCall(builder.build()).execute().use { response ->
                 val data = response.body?.bytes() ?: throw IOException()
                 if (!response.isSuccessful) {
+                    if (response.code == 401) onSessionExpired?.invoke()
                     val reason = runCatching { JSONObject(String(data)).opt("detail") as? String }.getOrNull()
                     throw ApiError(response.code, reason ?: "请求失败（${response.code}）")
                 }
@@ -101,8 +103,8 @@ class Api(address: String) {
         JSONObject(String(fetch("/api/v1/$path",
             data?.toString()?.toRequestBody("application/json".toMediaType()), method)))
 
-    suspend fun upload(resolver: ContentResolver, uri: Uri, mode: String, model: String): JSONObject {
-        val body = withContext(Dispatchers.IO) {
+    private suspend fun photoPart(resolver: ContentResolver, uri: Uri) =
+        withContext(Dispatchers.IO) {
             val bytes = resolver.openInputStream(uri)?.use { input ->
                 val buffer = java.io.ByteArrayOutputStream()
                 val chunk = ByteArray(8192)
@@ -115,11 +117,19 @@ class Api(address: String) {
                 buffer.toByteArray()
             } ?: error("无法读取图片")
             MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("mode", mode)
-                .addFormDataPart("preview_model_id", model)
                 .addFormDataPart("file", "photo", bytes.toRequestBody(resolver.getType(uri)?.toMediaType()))
-                .build()
         }
+
+    suspend fun avatar(resolver: ContentResolver, uri: Uri): JSONObject {
+        val body = photoPart(resolver, uri).build()
+        return JSONObject(String(fetch("/api/v1/auth/avatar", body)))
+    }
+
+    suspend fun upload(resolver: ContentResolver, uri: Uri, mode: String, model: String): JSONObject {
+        val body = photoPart(resolver, uri)
+            .addFormDataPart("mode", mode)
+            .addFormDataPart("preview_model_id", model)
+            .build()
         return JSONObject(String(fetch("/api/v1/uploads", body)))
     }
 

@@ -113,35 +113,42 @@ fun WearFlow(s: Studio) {
             s.notice = ""
         }
     }
+    if (s.api == null) {
+        LoginScreen(s)
+        return
+    }
     val feedState = rememberScrollState()
     var category by rememberSaveable { mutableStateOf("推荐") }
     var follows by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(category, follows, query) { feedState.scrollTo(0) }
-    BackHandler(s.wardrobe && s.panel == null) { s.wardrobe = false }
+    BackHandler(s.tab != Tab.Community && s.panel == null) { s.tab = Tab.Community }
     Column(Modifier.fillMaxSize().background(White).safeDrawingPadding()) {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Cyan, trackColor = CyanWash)
         if (s.alert.isNotBlank() && s.panel == null) {
             Label(s.alert + "  ×", 13, color = Ink, modifier = Modifier.clickable { s.alert = "" }.padding(8.dp), lines = 3)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (s.wardrobe) Wardrobe(s)
-            else Community(s, feedState, category, follows, query,
-                { category = it; query = "" }, { follows = it; category = "推荐"; query = "" })
+            when (s.tab) {
+                Tab.Wardrobe -> Wardrobe(s)
+                Tab.Profile -> Profile(s)
+                Tab.Community -> Community(s, feedState, category, follows, query,
+                    { category = it; query = "" }, { follows = it; category = "推荐"; query = "" })
+            }
         }
         HorizontalDivider(color = Mist)
         Row(Modifier.height(57.dp)) {
-            listOf(false, true).forEach { ward ->
-                val selected = s.wardrobe == ward
-                Box(Modifier.weight(1f).fillMaxHeight().clickable { s.wardrobe = ward },
+            Tab.entries.forEach { tab ->
+                val selected = s.tab == tab
+                Box(Modifier.weight(1f).fillMaxHeight().clickable { s.tab = tab },
                     contentAlignment = Alignment.Center) {
                     if (selected) Spacer(Modifier.align(Alignment.TopCenter).offset(y = (-5).dp)
                         .fillMaxWidth(.66f).height(10.dp).lightBar())
                     Row(verticalAlignment = middle) {
-                        Glyph(if (ward) R.drawable.ic_hanger else R.drawable.ic_compass, null, 23,
+                        Glyph(tab.icon, null, 23,
                             if (selected) CyanDeep else Muted)
                         Spacer(Modifier.width(7.dp))
-                        Label(if (ward) "衣柜" else "社区", 17, selected, if (selected) Ink else Muted)
+                        Label(tab.title, 17, selected, if (selected) Ink else Muted)
                     }
                 }
             }
@@ -156,8 +163,7 @@ fun WearFlow(s: Studio) {
                     Spacer(Modifier.align(Alignment.CenterHorizontally).size(80.dp, 4.dp).lightBar())
                     Row(verticalAlignment = middle) {
                         Label(when (panel) {
-                            Panel.Menu -> "WearFlow"
-                            Panel.Account -> "我的账号"
+                            Panel.EditName -> "修改用户名"
                             Panel.Closet -> "全部单品"
                             Panel.Models -> "切换试穿形象"
                             Panel.Upload -> "添加衣服"
@@ -174,8 +180,8 @@ fun WearFlow(s: Studio) {
                         Panel.Detail -> PostDetail(s)
                         Panel.Closet -> Closet(s)
                         Panel.Models -> Models(s)
-                        Panel.Upload -> if (s.api == null) Account(s) else Upload(s)
-                        Panel.Account -> Account(s)
+                        Panel.Upload -> Upload(s)
+                        Panel.EditName -> EditName(s)
                         Panel.History -> History(s)
                         Panel.Search -> Search(s) { query = it; follows = false; category = "推荐"; s.show() }
                         else -> Library(s, panel)

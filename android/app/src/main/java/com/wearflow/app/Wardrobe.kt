@@ -52,10 +52,12 @@ fun BundledImage(path: String, title: String?, modifier: Modifier) {
 
 private val starterKeys = setOf("breton", "sage", "indigo", "sand", "graphite", "chalk")
 
+private fun JSONObject.layerModel() = if (value("pose") == STANDING) "young-man" else value("id")
+
 private fun Piece.starterKey(model: JSONObject): String? {
     val path = layers?.value(model.value("image_url")) ?: return null
     val file = path.substringAfterLast('/')
-    val key = file.removePrefix("${model.value("id")}-").removeSuffix(".webp")
+    val key = file.removePrefix("${model.layerModel()}-").removeSuffix(".webp")
     return key.takeIf { it in starterKeys && (path == "/starter/v1/$file" || path == "/starter/$COMMUNITY/$file") }
 }
 
@@ -181,10 +183,13 @@ private fun GarmentRail(s: Studio, modifier: Modifier) {
 }
 
 // Only a layer for the exact installed pose may mask the original outfit.
-private fun Piece.bundledPath(model: JSONObject, guest: Boolean): String? {
+private fun Piece.bundledPath(model: JSONObject): String? {
     val key = communityKey ?: starterKey(model) ?: return null
-    val path = "$COMMUNITY/${model.value("id")}-$key.webp"
-    return path.takeIf { guest || layers?.value(model.value("image_url")) == "/starter/$path" }
+    val file = "${model.layerModel()}-$key.webp"
+    val path = layers?.value(model.value("image_url"))
+    if (path == "/starter/$COMMUNITY/$file") return "$COMMUNITY/$file"
+    if (path == "/starter/v1/$file" && model.value("pose") == STANDING) return "v1/$file"
+    return null
 }
 
 @Composable
@@ -192,18 +197,26 @@ private fun PortraitBase(res: Int, model: JSONObject, slots: List<String>) {
     val resources = LocalResources.current
     val id = model.value("id")
     val title = model.value("name")
-    if (slots.isEmpty()) {
+    val standingWoman = model.value("pose") == STANDING && id == "young-woman"
+    if (slots.isEmpty() && !standingWoman) {
         Image(painterResource(res), title, Modifier.fillMaxSize())
         return
     }
-    val base by produceState<Bitmap?>(null, id, slots) {
+    val base by produceState<Bitmap?>(null, id, standingWoman, slots) {
         value = withContext(Dispatchers.Default) {
             val options = BitmapFactory.Options().apply { inMutable = true }
-            val portrait = BitmapFactory.decodeResource(resources, res, options)
+            val portrait = if (standingWoman) resources.assets.open("$STANDING/cutout.webp").use {
+                BitmapFactory.decodeStream(it, null, options)!!
+            } else BitmapFactory.decodeResource(resources, res, options)
             val canvas = Canvas(portrait)
             val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
             for (slot in slots) {
-                val mask = resources.assets.open("$COMMUNITY/$id-keep-$slot.webp").use { BitmapFactory.decodeStream(it) }
+                val prefix = when {
+                    standingWoman && slot in listOf("tee", "top") -> "$STANDING/$id"
+                    standingWoman -> "$COMMUNITY/young-man"
+                    else -> "$COMMUNITY/$id"
+                }
+                val mask = resources.assets.open("$prefix-keep-$slot.webp").use { BitmapFactory.decodeStream(it) }
                 canvas.drawBitmap(mask, 0f, 0f, keep)
             }
             portrait
@@ -214,17 +227,17 @@ private fun PortraitBase(res: Int, model: JSONObject, slots: List<String>) {
 
 @Composable
 private fun LivePortrait(s: Studio) {
-    val client = s.api
+    val client = s.api ?: return
     val model = s.active ?: return
     val url = model.value("image_url")
     val result = s.result?.value("result_url").orEmpty()
     if (result.isNotEmpty()) {
-        Remote(checkNotNull(client), result, model.value("name"), Modifier.fillMaxSize(), 1600)
+        Remote(client, result, model.value("name"), Modifier.fillMaxSize(), 1600)
         return
     }
-    // Only substitute the transparent cutout if the backend still uses the matching v1 pose.
+    // Only substitute a transparent cutout for a known versioned studio pose.
     // A replacement model photo needs its own original canvas and preview layers.
-    val bundled = client == null || s.garments.any { it.starterKey(model) != null }
+    val bundled = model.value("pose") == STANDING || s.garments.any { it.starterKey(model) != null }
     val portrait = when {
         !bundled -> null
         s.model == "young-man" -> R.drawable.young_man
@@ -237,12 +250,17 @@ private fun LivePortrait(s: Studio) {
         Box(canvas) {
             val selected = s.chosen.reversed()
             val paths = selected.mapNotNull { piece ->
-                piece.bundledPath(model, client == null)?.let { piece.slot to it }
+                piece.bundledPath(model)?.let { piece.slot to it }
             }.toMap()
-            if (portrait == null) Remote(checkNotNull(client), url, model.value("name"), Modifier.fillMaxSize(), 1600)
+            if (portrait == null) Remote(client, url, model.value("name"), Modifier.fillMaxSize(), 1600)
             else key(portrait) {
-                val masks = paths.map { (slot, path) ->
-                    if (path.endsWith("-2s.webp") && "bottom" !in s.outfit) "boots" else slot
+                val masks = paths.mapNotNull { (slot, path) ->
+                    when {
+                        path.startsWith("v1/") && s.model == "young-woman" && slot == "top" -> "tee"
+                        path.startsWith("v1/") -> null
+                        path.endsWith("-2s.webp") && "bottom" !in s.outfit -> "boots"
+                        else -> slot
+                    }
                 }
                 PortraitBase(portrait, model, masks)
             }
@@ -250,10 +268,10 @@ private fun LivePortrait(s: Studio) {
                 val path = paths[piece.slot]
                 if (path != null) {
                     val skirtWithBoots = piece.communityKey == "2b" && paths["shoes"]?.endsWith("-2s.webp") == true
-                    val file = if (skirtWithBoots) "$COMMUNITY/${s.model}-skirt-boots.webp" else path
+                    val file = if (skirtWithBoots) "$COMMUNITY/${model.layerModel()}-skirt-boots.webp" else path
                     BundledImage(file, piece.name, Modifier.fillMaxSize())
                 } else {
-                    key(client, url, piece.id) { Layer(checkNotNull(client), model, piece) { s.clearAccount() } }
+                    key(client, url, piece.id) { Layer(client, model, piece) { s.clearAccount() } }
                 }
             }
         }
@@ -388,8 +406,5 @@ fun Models(s: Studio) {
         Action(model.value("name"), Modifier.fillMaxWidth(), s.model == model.value("id")) {
             s.selectModel(model); s.show()
         }
-    }
-    Action(if (s.api == null) "登录个人衣柜" else "管理账号", Modifier.fillMaxWidth(), s.api == null) {
-        s.show(Panel.Account)
     }
 }

@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from backend.core.accounts import Owner
-from backend.core import db
+from backend.core import db, starter
 from backend.services.ai import THROTTLE_EXHAUSTED
 from .common import asset_url, require_compatible, require_row
 from .tryons import require_active, submit_snapshot
@@ -36,8 +36,13 @@ def details(conn, layer_id, owner):
 
 def prepare(conn, model_id, garment_id, owner):
     require_active(model_id)
-    conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (model_id,))
-    model = require_row(conn.execute('SELECT asset_id FROM models WHERE id=%s', (model_id,)).fetchone(), '模特不存在')
+    # Always take the canonical lock first for a shared pose. Resolve versions under
+    # the model locks so simultaneous requests from both tabs queue at most one job.
+    for mid in sorted({model_id, 'young-man'}):
+        conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,3))', (mid,))
+    models = {r['id']: r for r in conn.execute("""SELECT m.id,m.asset_id,a.object_key
+        FROM models m JOIN assets a ON a.id=m.asset_id WHERE m.id=ANY(%s)""", (list(starter.STANDING_ASSETS),))}
+    model = require_row(models.get(model_id), '模特不存在')
     garment = require_row(conn.execute('SELECT asset_id,category,audience FROM account_garments WHERE id=%s AND owner_id=%s FOR SHARE',
                                        (garment_id, owner)).fetchone(), '单品不存在')
     require_compatible(model_id, garment['audience'])
@@ -45,6 +50,10 @@ def prepare(conn, model_id, garment_id, owner):
                           (model['asset_id'], garment['asset_id'])).fetchone()
     if preset:
         return {**preset, 'status': 'ready', 'error': None, 'throttled': False, 'can_retry': False}
+    if garment['audience'] == 'unisex' and all(
+            models.get(mid, {}).get('object_key') == key for mid, key in starter.STANDING_ASSETS.items()):
+        model_id = 'young-man'
+        model = models[model_id]
     versions = (model_id, model['asset_id'], garment_id, garment['asset_id'], garment['category'])
     layer = conn.execute('''SELECT id FROM preview_layers WHERE model_id=%s AND model_asset_id=%s
         AND garment_id=%s AND garment_asset_id=%s AND category=%s''', versions).fetchone()
