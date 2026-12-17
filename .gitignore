@@ -12,3 +12,13 @@ __pycache__/
 node_modules/
 dist/
 .DS_Store
+.idea/
+.gradle/
+.kotlin/
+/android/local.properties
+/android/**/build/
+*.jks
+*.keystore
+
+# Android Studio chooses its local Gradle JDK on import.
+/android/gradle/gradle-daemon-jvm.properties

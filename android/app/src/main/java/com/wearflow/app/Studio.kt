@@ -1,0 +1,243 @@
+package com.wearflow.app
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+
+val slots = linkedMapOf("top" to "上装", "bottom" to "下装", "shoes" to "鞋子")
+val audiences = linkedMapOf("women" to "女装", "men" to "男装", "unisex" to "男女共用")
+
+data class Piece(val id: String, val name: String, val slot: String, val image: String,
+                 val audience: String, val layers: JSONObject?) {
+    fun fits(model: String) = audience == "unisex" ||
+        (model == "young-man" && audience == "men") || (model == "young-woman" && audience == "women")
+}
+
+fun JSONObject.piece() = Piece(getString("id"), getString("name"), getString("category"),
+    getString("image_url"), value("audience").ifEmpty { "unisex" }, optJSONObject("previews"))
+
+fun Throwable.hint() = when (this) {
+    is ApiError -> message.orEmpty()
+    is IOException -> "连接失败，请检查服务地址和网络后重试"
+    is IllegalArgumentException -> "请检查填写的内容、图片大小和服务器地址"
+    else -> message ?: "操作失败，请重试"
+}
+
+enum class Panel { Menu, Account, Search, Favorites, Saved, Models, Closet, Upload, History, Detail }
+
+class Studio(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("wearflow", 0)
+    var server by mutableStateOf(prefs.getString("server", "http://127.0.0.1:8000")!!)
+    var api by mutableStateOf<Api?>(null)
+        private set
+    var username by mutableStateOf("")
+    private var profile by mutableStateOf("guest")
+    var wardrobe by mutableStateOf(false)
+    var panel by mutableStateOf<Panel?>(null)
+    var alert by mutableStateOf("")
+    var notice by mutableStateOf("")
+    var busy by mutableStateOf(false)
+    private var task: Job? = null
+    fun stopWaiting() { task?.cancel() }
+    var likes by mutableStateOf(read("likes"))
+    var following by mutableStateOf(read("following"))
+    var favorites by mutableStateOf(read("favorites"))
+    var saved by mutableStateOf(read("saved"))
+    var detail by mutableIntStateOf(0)
+    var demo by mutableStateOf(true)
+    var jeans by mutableStateOf(true)
+    var loafers by mutableStateOf(true)
+    var models by mutableStateOf(emptyList<JSONObject>())
+    var model by mutableStateOf("young-woman")
+    var garments by mutableStateOf(emptyList<Piece>())
+    var outfit by mutableStateOf(emptyMap<String, String>())
+    var history by mutableStateOf(emptyList<JSONObject>())
+    var result by mutableStateOf<JSONObject?>(null)
+    private var operation: String? = null
+    var upload by mutableStateOf<JSONObject?>(null)
+    var photo by mutableStateOf<Uri?>(null)
+    var auto by mutableStateOf(true)
+    val available get() = garments.filter { it.fits(model) }
+    val active get() = models.find { it.value("id") == model }
+    val chosen get() = slots.keys.mapNotNull { slot -> available.find { it.id == outfit[slot] } }
+    val combination get() = if (demo) "demo:$jeans:$loafers"
+        else (listOf(model) + slots.keys.map { outfit[it].orEmpty() }).joinToString(":")
+
+    private fun read(key: String) = prefs.getStringSet("$profile/$key", emptySet())!!.toSet()
+    private fun toggle(key: String, value: String, current: Set<String>): Set<String> {
+        val next = if (value in current) current - value else current + value
+        prefs.edit { putStringSet("$profile/$key", next) }
+        return next
+    }
+    fun like(id: Int) { likes = toggle("likes", id.toString(), likes) }
+    fun follow(id: Int) { following = toggle("following", id.toString(), following) }
+    fun collect(id: Int) { favorites = toggle("favorites", id.toString(), favorites) }
+    fun save() {
+        saved = toggle("saved", combination, saved)
+        notice = if (combination in saved) "已保存到本机「我的搭配」" else "已移除搭配"
+    }
+    private fun switchProfile(id: String) {
+        profile = id
+        likes = read("likes")
+        following = read("following")
+        favorites = read("favorites")
+        saved = read("saved")
+    }
+
+    fun show(next: Panel? = null) {
+        alert = ""
+        panel = next
+    }
+
+    fun runTask(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        alert = ""
+        task = viewModelScope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is ApiError && e.code == 401 && api != null) clearAccount()
+                alert = e.hint()
+            } finally { busy = false }
+        }
+    }
+
+    fun login(client: Api, user: JSONObject, catalog: List<JSONObject>, clothes: List<JSONObject>) {
+        require(catalog.isNotEmpty()) { "服务器还没有配置试穿模特" }
+        val pieces = clothes.map { it.piece() }
+        prefs.edit { putString("server", client.base.toString().trimEnd('/')) }
+        switchProfile("${client.base}${user.getString("email")}")
+        username = user.getString("username")
+        api = client
+        models = catalog
+        garments = pieces
+        selectModel(catalog.firstOrNull { it.value("id") == "young-woman" } ?: catalog.first())
+        wardrobe = true
+        show()
+    }
+
+    fun clearAccount() {
+        stopWaiting()
+        api = null
+        switchProfile("guest")
+        username = ""
+        models = emptyList()
+        garments = emptyList()
+        outfit = emptyMap()
+        history = emptyList()
+        result = null
+        operation = null
+        upload = null
+        photo = null
+        demo = true
+        show(Panel.Account)
+    }
+
+    fun selectModel(row: JSONObject) {
+        demo = false
+        model = row.getString("id")
+        // Only preselect bundled layers. Personal garments can trigger a paid generation.
+        select(slots.keys.mapNotNull { slot ->
+            available.firstOrNull { it.slot == slot && it.layers?.has(row.value("image_url")) == true }
+                ?.let { slot to it.id }
+        }.toMap())
+    }
+
+    fun select(next: Map<String, String>) {
+        result = null
+        operation = null
+        outfit = next
+    }
+
+    fun wear(piece: Piece) {
+        select(if (outfit[piece.slot] == piece.id) outfit - piece.slot else outfit + (piece.slot to piece.id))
+    }
+
+    fun shuffle() {
+        if (demo) { jeans = !jeans; loafers = !loafers; return }
+        select(slots.keys.mapNotNull { slot ->
+            val options = available.filter { it.slot == slot }
+            if (options.isEmpty()) null else slot to options[(options.indexOfFirst { it.id == outfit[slot] } + 1) % options.size].id
+        }.toMap())
+    }
+
+    fun restore(key: String) {
+        val fields = key.split(':')
+        demo = fields.first() == "demo"
+        if (demo) {
+            jeans = fields[1].toBoolean()
+            loafers = fields[2].toBoolean()
+        } else {
+            model = fields.first()
+            select(slots.keys.zip(fields.drop(1)).filter { (slot, id) ->
+                available.any { it.id == id && it.slot == slot }
+            }.toMap())
+        }
+        wardrobe = true
+        show()
+    }
+
+    fun editAudience(piece: Piece, audience: String) {
+        val client = api ?: return
+        runTask {
+            client.request("garments/${piece.id}", json("audience" to audience), "PATCH")
+            garments = garments.map { if (it.id == piece.id) it.copy(audience = audience) else it }
+            select(chosen.associate { it.slot to it.id })
+            notice = "已更新适用人群"
+        }
+    }
+
+    fun generate() {
+        val client = api ?: return
+        val snapshot = combination
+        val previous = result
+        val key = operation ?: UUID.randomUUID().toString().also { operation = it }
+        runTask {
+            val job = when (previous?.value("status")) {
+                "failed", "uncertain" -> client.request("tryons/${previous.value("id")}/retry", json("operation_key" to key))
+                "processing", "queued" -> previous
+                else -> client.request("tryons", json("operation_key" to key, "model_id" to model, "items" to outfit))
+            }
+            if (snapshot == combination) {
+                result = job
+                operation = null
+            }
+            val done = client.awaitResult("tryons", job)
+            if (snapshot == combination) result = done
+            if (done.value("status") != "succeeded") notice = done.value("error").ifBlank { "试穿未完成，可在历史中查看" }
+        }
+    }
+
+    fun startUpload() {
+        val client = api ?: return
+        runTask {
+            val first = upload ?: client.upload(getApplication<Application>().contentResolver,
+                checkNotNull(photo), if (auto) "auto" else "manual", model)
+            upload = client.awaitResult("uploads", first) { upload = it }
+        }
+    }
+
+    fun confirm(items: List<JSONObject>) {
+        val client = api ?: return
+        runTask {
+            val response = client.request("uploads/${upload!!.value("id")}/confirm", json("items" to JSONArray(items)))
+            val added = response.getJSONArray("garments").rows().map { it.piece() }
+            garments = (added + garments).distinctBy { it.id }
+            photo = null
+            upload = null
+            demo = false
+            wardrobe = true
+            show(Panel.Closet)
+            notice = "已保存 ${added.size} 件单品"
+        }
+    }
+}
