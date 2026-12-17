@@ -12,3 +12,10 @@ __pycache__/
 node_modules/
 dist/
 .DS_Store
+.idea/
+.gradle/
+.kotlin/
+/android/local.properties
+/android/**/build/
+*.jks
+*.keystore
