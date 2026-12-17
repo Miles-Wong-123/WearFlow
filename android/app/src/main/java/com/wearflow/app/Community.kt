@@ -61,7 +61,7 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
                     Box(Modifier.fillMaxHeight().clickable { follow(tab) }, contentAlignment = Alignment.Center) {
                         Label(if (tab) "关注" else "发现", 18, on, if (on) Ink else Muted)
                         if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                            .size(29.dp, 3.dp).background(Ink, CircleShape))
+                            .size(36.dp, 5.dp).lightBar())
                     }
                 }
             }
@@ -96,9 +96,9 @@ fun Community(s: Studio, scroll: ScrollState, category: String, follows: Boolean
                                 Image(painterResource(avatars[i % 4]), null, Modifier.size(22.dp).clip(CircleShape))
                                 Label(post.author, 12, color = Muted, modifier = Modifier.weight(1f).padding(start = 5.dp))
                                 Row(Modifier.fillMaxHeight().clickable { s.like(i) }, verticalAlignment = middle) {
-                                    val tint = if (liked) Ink else Muted
+                                    val tint = if (liked) CyanDeep else Muted
                                     Glyph(if (liked) R.drawable.ic_liked else R.drawable.ic_heart, if (liked) "取消点赞" else "点赞", 18, tint)
-                                    Label(" " + (post.count + if (liked) 1 else 0), 12, liked, tint)
+                                    Label(" " + (post.count + if (liked) 1 else 0), 12, liked, if (liked) Ink else Muted)
                                 }
                             }
                         }
@@ -135,7 +135,7 @@ fun Search(s: Studio, search: (String) -> Unit) {
         it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { word -> text = word }
     }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text("搜索作者、风格或穿搭") },
+        colors = fieldColors(), placeholder = { Text("搜索作者、风格或穿搭") },
         trailingIcon = {
             IconButton({
                 try {

@@ -66,10 +66,14 @@ fun Wardrobe(s: Studio) {
             Label("收藏", modifier = Modifier.clickable { s.show(Panel.Favorites) }.padding(9.dp))
             Label("我的搭配", modifier = Modifier.clickable { s.show(Panel.Saved) }.padding(9.dp))
             IconButton({ s.show(if (s.api == null) Panel.Account else Panel.Upload) }) {
-                Glyph(R.drawable.ic_add, "添加衣服", 24)
+                Glyph(R.drawable.ic_add, "添加衣服", 24, CyanDeep)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Keep the light behind the cutout so that it never tints a garment.
+            if (s.demo || s.result?.value("result_url").isNullOrBlank()) {
+                Spacer(Modifier.matchParentSize().offset(x = (-16).dp).padding(end = 50.dp).studioLight())
+            }
             // Offset the subject slightly to leave the floating controls clear of the model.
             Column(Modifier.fillMaxSize().padding(end = 66.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -84,7 +88,7 @@ fun Wardrobe(s: Studio) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = middle) {
                     Row(Modifier.height(48.dp).clickable { s.show(Panel.Models) }.padding(horizontal = 8.dp),
                         verticalAlignment = middle, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Glyph(R.drawable.ic_person, "切换试穿形象", 18)
+                        Glyph(R.drawable.ic_person, "切换试穿形象", 18, CyanDeep)
                         Label("切换模特", 13)
                     }
                     if (!s.demo) TryOnAction(s)
@@ -139,7 +143,7 @@ private fun GarmentRail(s: Studio, modifier: Modifier) {
     val pieces = if (s.demo) emptyList() else s.available.filter { it.group == group }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = { selected = null }) {
-            Glyph(R.drawable.ic_back, "返回分类", 23)
+            Glyph(R.drawable.ic_back, "返回分类", 23, CyanDeep)
         }
         Label(group.title, 14, true)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 18.dp),
@@ -222,9 +226,9 @@ private fun BoxScope.Layer(client: Api, model: JSONObject, piece: Piece, expired
 private fun Tile(name: String, on: Boolean, modifier: Modifier, click: () -> Unit, image: @Composable () -> Unit) {
     Column(modifier.semantics { selected = on }.clickable(onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(round(10)).background(White)
-            .border(1.5.dp, if (on) Ink else Color.Transparent, round(10)).padding(5.dp)) {
+            .border(1.5.dp, if (on) Cyan else Color.Transparent, round(10)).padding(5.dp)) {
             image()
-            if (on) Box(Modifier.align(Alignment.TopEnd).size(17.dp).background(Ink, CircleShape),
+            if (on) Box(Modifier.align(Alignment.TopEnd).size(17.dp).background(CyanDeep, CircleShape),
                 contentAlignment = Alignment.Center) { Label("✓", 11, true, White) }
         }
         Label(name, 12, on, modifier = Modifier.padding(top = 4.dp))

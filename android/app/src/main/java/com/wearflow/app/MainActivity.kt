@@ -72,9 +72,14 @@ fun Glyph(icon: Int, title: String?, size: Int = 22, color: Color = Ink) {
 @Composable
 fun Action(title: String, modifier: Modifier = Modifier, primary: Boolean = true,
            enabled: Boolean = true, icon: Int? = null, click: () -> Unit) {
-    val tint = if (!enabled) Muted else if (primary) White else Ink
-    Row(modifier.heightIn(min = 46.dp).clip(CircleShape).background(if (enabled && primary) Ink else White)
-        .border(1.dp, if (enabled) Ink else Mist, CircleShape)
+    val tint = if (enabled) Ink else Muted
+    val highlighted = primary && enabled
+    Row(modifier.heightIn(min = 46.dp).clip(CircleShape).background(if (highlighted) CyanWash else White)
+        .border(if (highlighted) 1.5.dp else 1.dp, when {
+            highlighted -> Cyan
+            enabled -> Ink.copy(.28f)
+            else -> Mist
+        }, CircleShape)
         .clickable(enabled = enabled, onClick = click).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = middle, horizontalArrangement = Arrangement.Center) {
         if (icon != null) { Glyph(icon, null, 18, tint); Spacer(Modifier.width(6.dp)) }
@@ -115,7 +120,7 @@ fun WearFlow(s: Studio) {
     LaunchedEffect(category, follows, query) { feedState.scrollTo(0) }
     BackHandler(s.wardrobe && s.panel == null) { s.wardrobe = false }
     Column(Modifier.fillMaxSize().background(White).safeDrawingPadding()) {
-        if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Cyan, trackColor = CyanWash)
         if (s.alert.isNotBlank() && s.panel == null) {
             Label(s.alert + "  ×", 13, color = Ink, modifier = Modifier.clickable { s.alert = "" }.padding(8.dp), lines = 3)
         }
@@ -128,11 +133,16 @@ fun WearFlow(s: Studio) {
         Row(Modifier.height(57.dp)) {
             listOf(false, true).forEach { ward ->
                 val selected = s.wardrobe == ward
-                Row(Modifier.weight(1f).fillMaxHeight().clickable { s.wardrobe = ward },
-                    verticalAlignment = middle, horizontalArrangement = Arrangement.Center) {
-                    Glyph(if (ward) R.drawable.ic_hanger else R.drawable.ic_compass, null, 23, if (selected) Ink else Muted)
-                    Spacer(Modifier.width(7.dp))
-                    Label(if (ward) "衣柜" else "社区", 17, selected, if (selected) Ink else Muted)
+                Box(Modifier.weight(1f).fillMaxHeight().clickable { s.wardrobe = ward },
+                    contentAlignment = Alignment.Center) {
+                    if (selected) Spacer(Modifier.align(Alignment.TopCenter).offset(y = (-5).dp)
+                        .fillMaxWidth(.66f).height(10.dp).lightBar())
+                    Row(verticalAlignment = middle) {
+                        Glyph(if (ward) R.drawable.ic_hanger else R.drawable.ic_compass, null, 23,
+                            if (selected) CyanDeep else Muted)
+                        Spacer(Modifier.width(7.dp))
+                        Label(if (ward) "衣柜" else "社区", 17, selected, if (selected) Ink else Muted)
+                    }
                 }
             }
         }
@@ -143,6 +153,7 @@ fun WearFlow(s: Studio) {
             key(panel) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Spacer(Modifier.align(Alignment.CenterHorizontally).size(80.dp, 4.dp).lightBar())
                     Row(verticalAlignment = middle) {
                         Label(when (panel) {
                             Panel.Menu -> "WearFlow"

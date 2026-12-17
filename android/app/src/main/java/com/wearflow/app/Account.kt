@@ -28,8 +28,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = CyanDeep, cursorColor = CyanDeep, unfocusedBorderColor = Ink.copy(.32f)
+)
+
+@Composable
 fun Field(label: String, value: String, secret: Boolean = false, update: (String) -> Unit) {
     OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        colors = fieldColors(),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text))
 }
@@ -134,7 +140,7 @@ fun History(s: Studio) {
         catch (e: Exception) { s.alert = e.hint() }
         finally { loading = false }
     }
-    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = CyanWash)
     else if (s.history.isEmpty()) Label("还没有生成过试穿图", color = Muted)
     s.history.forEach { job ->
         val status = when (job.value("status")) {

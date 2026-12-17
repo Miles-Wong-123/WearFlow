@@ -94,7 +94,7 @@ fun Upload(s: Studio) {
     if (upload.pending()) {
         Label("正在识别与抠图  " + upload.value("completed_items") + " / " + upload.value("total_items").ifBlank { "…" })
         if (s.busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = CyanWash)
             Action("暂停查询", primary = false) { s.stopWaiting() }
         }
         else Action("继续查询") { s.startUpload() }
@@ -106,7 +106,7 @@ fun Upload(s: Studio) {
         drafts.forEach { d ->
             Row(verticalAlignment = middle) {
                 Remote(client, d.row.value("image_url"), "单品图", Modifier.size(124.dp))
-                Checkbox(d.picked, { d.picked = it })
+                Checkbox(d.picked, { d.picked = it }, colors = CheckboxDefaults.colors(checkedColor = CyanDeep))
                 Label("加入衣柜")
             }
             if (d.picked) {
