@@ -22,3 +22,7 @@ dist/
 
 # Android Studio chooses its local Gradle JDK on import.
 /android/gradle/gradle-daemon-jvm.properties
+*.p12
+*.pfx
+*.apk
+*.idsig

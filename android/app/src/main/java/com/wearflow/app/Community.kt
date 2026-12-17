@@ -154,6 +154,7 @@ fun Search(s: Studio, search: (String) -> Unit) {
 fun Library(s: Studio, panel: Panel) {
     when (panel) {
         Panel.Menu -> {
+            Label("版本 ${BuildConfig.VERSION_NAME}", 13, color = Muted)
             Action(if (s.api == null) "登录个人衣柜" else s.username, Modifier.fillMaxWidth()) { s.show(Panel.Account) }
             Action("我的收藏", Modifier.fillMaxWidth(), false) { s.show(Panel.Favorites) }
             Action("我的搭配", Modifier.fillMaxWidth(), false) { s.show(Panel.Saved) }

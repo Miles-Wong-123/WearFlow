@@ -64,7 +64,13 @@ fun Account(s: Studio) {
     var cooldown by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
     Label("登录后可同步已有衣物，使用自动抠图和 AI 试穿。", color = Muted, lines = 3)
-    Field("服务器地址", s.server) { s.server = it }
+    var expanded by rememberSaveable { mutableStateOf(s.server != DEFAULT_SERVER) }
+    if (expanded) {
+        Field("服务器地址", s.server) { s.server = it }
+        TextButton(onClick = { s.server = DEFAULT_SERVER; expanded = false }) { Text("恢复默认服务器") }
+    } else {
+        TextButton(onClick = { expanded = true }) { Text("使用 WearFlow 服务器 · 更改") }
+    }
     Field("邮箱", email) { email = it }
     if (mode == "注册") Field("用户名（选填）", name) { name = it }
     Field(if (mode == "登录") "密码" else "新密码（至少 8 位）", password, true) { password = it }
@@ -98,7 +104,7 @@ fun Account(s: Studio) {
             Action(it, Modifier.weight(1f), false, !s.busy) { mode = it; code = ""; password = ""; s.alert = "" }
         }
     }
-    Label("本机调试用 127.0.0.1 和端口转发。远程连接请填可信的 HTTPS 地址。", 12, color = Muted, lines = 3)
+    if (expanded) Label("本机调试用 127.0.0.1 和端口转发。远程连接请填可信的 HTTPS 地址。", 12, color = Muted, lines = 3)
 }
 
 @Composable

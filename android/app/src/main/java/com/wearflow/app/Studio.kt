@@ -12,6 +12,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
+const val DEFAULT_SERVER = "https://114.132.247.164"
+
 val slots = linkedMapOf("top" to "上装", "bottom" to "下装", "shoes" to "鞋子")
 val audiences = linkedMapOf("women" to "女装", "men" to "男装", "unisex" to "男女共用")
 
@@ -35,7 +37,7 @@ enum class Panel { Menu, Account, Search, Favorites, Saved, Models, Closet, Uplo
 
 class Studio(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("wearflow", 0)
-    var server by mutableStateOf(prefs.getString("server", "http://127.0.0.1:8000")!!)
+    var server by mutableStateOf(prefs.getString("server", DEFAULT_SERVER)!!)
     var api by mutableStateOf<Api?>(null)
         private set
     var username by mutableStateOf("")
