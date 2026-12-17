@@ -18,36 +18,52 @@ import java.util.UUID
 class WearFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    @Test fun demoOutfitCanBeSavedAndRecalled() {
-        ui.onNodeWithText("一件酒红皮衣，搭黑裤子刚刚好").performClick()
-        ui.onNodeWithText("试试这件外套").performScrollTo().performClick()
-        ui.waitForIdle()
-        val rail = ui.onNode(hasScrollAction())
-        rail.performScrollToNode(hasText("黑阔腿裤"))
-        ui.onNodeWithText("黑阔腿裤").performClick().assertIsSelected()
-        rail.performScrollToNode(hasText("小白鞋"))
-        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
-        ui.onNodeWithText("保存搭配").performClick()
-        ui.onNodeWithText("换一套").performClick()
-        ui.onNodeWithText("我的搭配").performClick()
-        ui.onNodeWithText("酒红皮衣 · 黑阔腿裤 · 小白鞋", substring = true).performClick()
-        ui.onNodeWithText("已保存").performClick()
-        ui.onNodeWithText("保存搭配").assertExists()
+    private fun openGroup(title: String) {
+        ui.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+        ui.onNodeWithText(title).performClick()
+        ui.onNodeWithContentDescription("返回分类").assertIsDisplayed()
     }
 
-    @Test fun wardrobeUsesRightHandRailAndKeepsThePortraitFixed() {
+    @Test fun demoKeepsSelectionsAcrossCategories() {
+        ui.onNodeWithText("一件酒红皮衣，搭黑裤子刚刚好").performClick()
+        ui.onNodeWithText("试试这件外套").performScrollTo().performClick()
+        openGroup("下装")
+        ui.onNodeWithText("黑阔腿裤").performClick().assertIsSelected()
+        ui.onNodeWithText("小白鞋").assertDoesNotExist()
+        ui.onNodeWithContentDescription("返回分类").performClick()
+        openGroup("鞋子")
+        ui.onNodeWithText("黑阔腿裤").assertDoesNotExist()
+        ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        openGroup("下装")
+        ui.onNodeWithText("黑阔腿裤").assertIsSelected()
+        ui.onNodeWithContentDescription("返回分类").performClick()
+        openGroup("鞋子")
+        ui.onNodeWithText("小白鞋").assertIsSelected()
+    }
+
+    @Test fun wardrobeFloatsCategoriesOverAFixedPortrait() {
         ui.onNodeWithText("衣柜").performClick()
-        ui.onNodeWithText("明天去爬山，穿什么？").assertDoesNotExist()
         ui.onNodeWithContentDescription("搜索与语音输入").assertDoesNotExist()
+        listOf("换一套", "保存搭配", "全部单品", "小白鞋").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        ui.onNodeWithText("切换模特").assertIsDisplayed()
         val portrait = ui.onNodeWithContentDescription("社区试穿")
         val bounds = portrait.fetchSemanticsNode().boundsInRoot
         val rail = ui.onNode(hasScrollAction())
-        assertTrue(rail.fetchSemanticsNode().boundsInRoot.left >= bounds.right)
-        rail.performScrollToNode(hasText("小白鞋"))
+        val railBounds = rail.fetchSemanticsNode().boundsInRoot
+        assertTrue(railBounds.left > bounds.center.x && railBounds.left < bounds.right)
+        for (group in listOf("连衣裙", "外套", "上衣", "下装", "袜子", "鞋子", "饰品")) {
+            rail.performScrollToNode(hasText(group))
+            ui.onNodeWithText(group).assertIsDisplayed()
+        }
+        openGroup("饰品")
+        ui.onNodeWithText("暂无单品").assertIsDisplayed()
+        ui.onNodeWithContentDescription("返回分类").performClick()
+        openGroup("鞋子")
         ui.onNodeWithText("小白鞋").performClick().assertIsSelected()
         assertEquals(bounds, portrait.fetchSemanticsNode().boundsInRoot)
-        ui.onNodeWithText("全部单品").assertIsDisplayed()
-        ui.onNodeWithText("换一套").assertIsDisplayed()
+        ui.onNodeWithText("切换模特").performClick()
+        ui.onNodeWithText("切换试穿形象").assertExists()
     }
 
     @Test fun guestCanReachAccountFromCloset() {
@@ -89,8 +105,16 @@ class WearFlowTest {
                 for (model in models) {
                     ui.runOnIdle { studio.selectModel(model) }
                     ui.onNodeWithText("生成试穿").assertIsDisplayed()
-                    ui.onNodeWithText("换一套").performClick()
-                    ui.runOnIdle { assertEquals(slots.keys, studio.outfit.keys) }
+                    val alternative = ui.runOnIdle {
+                        studio.available.first { it.slot == "top" && it.id != studio.outfit["top"] }
+                    }
+                    openGroup("上衣")
+                    ui.onNodeWithText(alternative.name).performClick().assertIsSelected()
+                    ui.onNodeWithContentDescription("返回分类").performClick()
+                    ui.runOnIdle {
+                        assertEquals(slots.keys, studio.outfit.keys)
+                        assertEquals(alternative.id, studio.outfit["top"])
+                    }
                     ui.onNodeWithContentDescription(model.getString("name")).assertIsDisplayed()
                     val names = ui.runOnIdle { studio.chosen.map { it.name } }
                     ui.waitUntil(8000) {
@@ -104,6 +128,19 @@ class WearFlowTest {
                             shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                         }
                     }
+                }
+                val top = ui.runOnIdle { studio.chosen.first { it.slot == "top" } }
+                try {
+                    ui.runOnIdle {
+                        studio.changeGroup(top, ClothingGroup.Coat)
+                        studio.login(client, json("email" to "owner@example.com", "username" to "内测"),
+                            models, clothes)
+                    }
+                    openGroup("外套")
+                    ui.onNodeWithText(top.name).assertIsDisplayed()
+                    ui.runOnIdle { assertEquals("top", studio.garments.first { it.id == top.id }.slot) }
+                } finally {
+                    ui.runOnIdle { studio.changeGroup(top, top.group) }
                 }
             } finally {
                 prefs.edit().putString("server", previous).apply()

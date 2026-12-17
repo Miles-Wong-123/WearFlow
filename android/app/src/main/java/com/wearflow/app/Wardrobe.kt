@@ -1,9 +1,12 @@
 package com.wearflow.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +28,15 @@ private val sample = listOf(
     R.drawable.item2 to "牛仔裤", R.drawable.item3 to "黑阔腿裤",
     R.drawable.item5 to "乐福鞋", R.drawable.item6 to "小白鞋"
 )
+
+private val sampleGroups = sample.indices.groupBy {
+    when (it) {
+        0 -> ClothingGroup.Coat
+        1 -> ClothingGroup.Top
+        2, 3 -> ClothingGroup.Bottom
+        else -> ClothingGroup.Shoes
+    }
+}
 
 private val starterThumbnails = mapOf(
     "breton" to R.drawable.v1_breton, "sage" to R.drawable.v1_sage,
@@ -57,8 +69,10 @@ fun Wardrobe(s: Studio) {
                 Glyph(R.drawable.ic_add, "添加衣服", 24)
             }
         }
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Offset the subject slightly to leave the floating controls clear of the model.
+            Column(Modifier.fillMaxSize().padding(end = 66.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
                     if (s.demo) {
                         val look = if (s.jeans) {
@@ -67,7 +81,7 @@ fun Wardrobe(s: Studio) {
                         Image(painterResource(look), "社区试穿", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     } else LivePortrait(s)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = middle) {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = middle) {
                     Row(Modifier.height(48.dp).clickable { s.show(Panel.Models) }.padding(horizontal = 8.dp),
                         verticalAlignment = middle, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Glyph(R.drawable.ic_person, "切换试穿形象", 18)
@@ -76,12 +90,7 @@ fun Wardrobe(s: Studio) {
                     if (!s.demo) TryOnAction(s)
                 }
             }
-            GarmentRail(s)
-        }
-        Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action("换一套", Modifier.weight(1f), false, icon = R.drawable.ic_shuffle) { s.shuffle() }
-            Action(if (s.combination in s.saved) "已保存" else "保存搭配", Modifier.weight(1f),
-                enabled = s.demo || s.outfit.isNotEmpty()) { s.save() }
+            GarmentRail(s, Modifier.align(Alignment.CenterEnd).width(76.dp).fillMaxHeight())
         }
     }
 }
@@ -102,36 +111,48 @@ private fun TryOnAction(s: Studio) {
 }
 
 @Composable
-private fun GarmentRail(s: Studio) {
-    val clothes = s.available
-    val grouped = remember(clothes) { clothes.groupBy { it.slot } }
-    Column(Modifier.width(84.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.height(46.dp).fillMaxWidth().clickable { s.show(Panel.Closet) },
-            verticalAlignment = middle, horizontalArrangement = Arrangement.Center) {
-            Label("全部单品", 13, true)
-            Spacer(Modifier.width(3.dp))
-            Glyph(R.drawable.ic_next, null, 13)
-        }
-        BoxWithConstraints(Modifier.weight(1f)) {
-            // Keep a full starter wardrobe visible on tall screens. Short screens and larger
-            // closets scroll independently without moving the model or the save action.
-            val side = ((maxHeight - 5.dp * 10) / 6 - 22.dp).coerceIn(60.dp, 80.dp)
-            val tile = Modifier.width(side)
-            key(s.demo, s.model) {
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (s.demo) {
-                        items(sample.size) { i -> SampleTile(s, i, tile) }
-                    } else {
-                        slots.keys.forEach { slot ->
-                            items(grouped[slot].orEmpty(), key = { it.id }) { p ->
-                                PieceTile(s, p, tile) { s.wear(p) }
-                            }
-                        }
+private fun GarmentRail(s: Studio, modifier: Modifier) {
+    var selected by rememberSaveable(s.demo, s.model) { mutableStateOf<ClothingGroup?>(null) }
+    val categories = rememberLazyListState()
+    val group = selected
+    BackHandler(group != null && s.panel == null) { selected = null }
+    if (group == null) {
+        BoxWithConstraints(modifier) {
+            val height = (maxHeight / ClothingGroup.entries.size).coerceIn(60.dp, 102.dp)
+            val size = (height * .5f).coerceAtMost(44.dp)
+            LazyColumn(Modifier.fillMaxSize(), state = categories,
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                items(ClothingGroup.entries) { entry ->
+                    Column(Modifier.fillMaxWidth().heightIn(min = height).clickable { selected = entry },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                        Icon(painterResource(entry.icon), null, Modifier.size(size), tint = Ink)
+                        Label(entry.title, 13)
                     }
                 }
             }
         }
+        return
+    }
+
+    val examples = if (s.demo) sampleGroups[group].orEmpty() else emptyList()
+    val pieces = if (s.demo) emptyList() else s.available.filter { it.group == group }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onClick = { selected = null }) {
+            Glyph(R.drawable.ic_back, "返回分类", 23)
+        }
+        Label(group.title, 14, true)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            items(examples) { i -> SampleTile(s, i, Modifier.fillMaxWidth()) }
+            items(pieces, key = { it.id }) { piece ->
+                PieceTile(s, piece, Modifier.fillMaxWidth()) { s.wear(piece) }
+            }
+            if (examples.isEmpty() && pieces.isEmpty()) {
+                item { Label("暂无单品", 12, color = Muted) }
+            }
+        }
+        if (!s.demo) TextButton(onClick = { s.show(Panel.Closet) }) { Label("管理", 13) }
     }
 }
 
@@ -213,11 +234,8 @@ private fun Tile(name: String, on: Boolean, modifier: Modifier, click: () -> Uni
 @Composable
 private fun SampleTile(s: Studio, i: Int, modifier: Modifier) {
     Tile(sample[i].second, i in s.picks(), modifier, {
-        when {
-            i >= 2 -> s.pick(i)
-            s.panel == Panel.Closet -> s.notice = "示例上装固定，登录后可换自己的上装"
-            else -> s.show(Panel.Closet)
-        }
+        if (i >= 2) s.pick(i)
+        else s.notice = "示例上装固定，登录后可换自己的上装"
     }) {
         Image(painterResource(sample[i].first), null, Modifier.fillMaxSize())
     }
@@ -239,34 +257,40 @@ private fun PieceTile(s: Studio, p: Piece, modifier: Modifier, click: () -> Unit
 }
 
 @Composable
-private fun DemoItems(s: Studio) {
-    Label("示例搭配可更换裤子和鞋。登录后可以添加自己的衣服。", 13, color = Muted, lines = 3)
-    sample.indices.chunked(3).forEach { group ->
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            group.forEach { i -> SampleTile(s, i, Modifier.weight(1f)) }
-            repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+private fun GroupPicker(piece: Piece, changed: (ClothingGroup) -> Unit) {
+    var expanded by remember(piece.id) { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Label(piece.group.title)
+            Glyph(R.drawable.ic_next, "修改分类", 14)
         }
-    }
-    Action(if (s.api == null) "登录个人衣柜" else "回到个人衣柜", Modifier.fillMaxWidth()) {
-        if (s.api == null) s.show(Panel.Account) else { s.demo = false; s.show() }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = White) {
+            ClothingGroup.entries.forEach { entry ->
+                DropdownMenuItem(text = { Label(entry.title, bold = entry == piece.group) }, onClick = {
+                    expanded = false
+                    changed(entry)
+                })
+            }
+        }
     }
 }
 
 @Composable
 fun Closet(s: Studio) {
-    if (s.demo) { DemoItems(s); return }
     var editing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, middle) {
         Label(if (editing) "所有模特的单品" else s.active?.value("name").orEmpty(), color = Muted)
-        TextButton({ editing = !editing }) { Text(if (editing) "完成" else "编辑适用人群") }
+        TextButton({ editing = !editing }) { Text(if (editing) "完成" else "编辑分类和适用人群") }
     }
     val matches = if (editing) s.garments else s.available
     if (matches.isEmpty()) Label("没有找到适合当前模特的单品", color = Muted)
     if (editing) {
+        Label("分类仅保存在本机，不改变试穿部位。", 13, color = Muted, lines = 2)
         matches.forEach { p ->
             Row(verticalAlignment = middle) {
                 Remote(s.api!!, p.image, null, Modifier.size(54.dp))
-                Label(p.name, modifier = Modifier.padding(10.dp), lines = 2)
+                Label(p.name, modifier = Modifier.weight(1f).padding(10.dp), lines = 2)
+                GroupPicker(p) { s.changeGroup(p, it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 audiences.forEach { (key, name) ->
@@ -278,10 +302,10 @@ fun Closet(s: Studio) {
         }
         return
     }
-    slots.forEach { (slot, name) ->
-        val pieces = matches.filter { it.slot == slot }
+    ClothingGroup.entries.forEach { group ->
+        val pieces = matches.filter { it.group == group }
         if (pieces.isNotEmpty()) {
-            Label(name, 16, true)
+            Label(group.title, 16, true)
             pieces.chunked(3).forEach { group ->
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     group.forEach { p -> PieceTile(s, p, Modifier.weight(1f)) { s.wear(p); s.show() } }

@@ -170,7 +170,7 @@ fun Library(s: Studio, panel: Panel) {
         }
         Panel.Saved -> {
             if (s.api != null) Action("查看试穿记录", Modifier.fillMaxWidth()) { s.show(Panel.History) }
-            if (s.saved.isEmpty()) Label("在衣柜选好单品后，点「保存搭配」", color = Muted)
+            if (s.saved.isEmpty()) Label("暂无历史搭配", color = Muted)
             s.saved.forEach { key ->
                 val fields = key.split(':')
                 val title = if (fields[0] == "demo") "酒红皮衣 · " +

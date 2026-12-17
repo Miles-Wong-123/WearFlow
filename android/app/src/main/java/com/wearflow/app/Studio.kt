@@ -17,8 +17,32 @@ const val DEFAULT_SERVER = "https://114.132.247.164"
 val slots = linkedMapOf("top" to "上装", "bottom" to "下装", "shoes" to "鞋子")
 val audiences = linkedMapOf("women" to "女装", "men" to "男装", "unisex" to "男女共用")
 
+// Browsing groups are independent of the server's three try-on slots.
+enum class ClothingGroup(val title: String, val icon: Int) {
+    Dress("连衣裙", R.drawable.ic_dress),
+    Coat("外套", R.drawable.ic_coat),
+    Top("上衣", R.drawable.ic_top),
+    Bottom("下装", R.drawable.ic_bottom),
+    Socks("袜子", R.drawable.ic_socks),
+    Shoes("鞋子", R.drawable.ic_heel),
+    Accessory("饰品", R.drawable.ic_jewel);
+
+    companion object {
+        fun infer(slot: String, name: String) = when {
+            "连衣裙" in name -> Dress
+            listOf("外套", "夹克", "皮衣", "风衣", "大衣", "羽绒服").any { it in name } -> Coat
+            "袜" in name -> Socks
+            listOf("饰品", "项链", "手链", "耳环", "围巾", "帽子").any { it in name } -> Accessory
+            slot == "bottom" -> Bottom
+            slot == "shoes" -> Shoes
+            else -> Top
+        }
+    }
+}
+
 data class Piece(val id: String, val name: String, val slot: String, val image: String,
-                 val audience: String, val layers: JSONObject?) {
+                 val audience: String, val layers: JSONObject?,
+                 val group: ClothingGroup = ClothingGroup.infer(slot, name)) {
     fun fits(model: String) = audience == "unisex" ||
         (model == "young-man" && audience == "men") || (model == "young-woman" && audience == "women")
 }
@@ -82,10 +106,6 @@ class Studio(app: Application) : AndroidViewModel(app) {
     fun like(id: Int) { likes = toggle("likes", id.toString(), likes) }
     fun follow(id: Int) { following = toggle("following", id.toString(), following) }
     fun collect(id: Int) { favorites = toggle("favorites", id.toString(), favorites) }
-    fun save() {
-        saved = toggle("saved", combination, saved)
-        notice = if (combination in saved) "已保存到本机「我的搭配」" else "已移除搭配"
-    }
     private fun switchProfile(id: String) {
         profile = id
         likes = read("likes")
@@ -121,7 +141,11 @@ class Studio(app: Application) : AndroidViewModel(app) {
         username = user.getString("username")
         api = client
         models = catalog
-        garments = pieces
+        garments = pieces.map { piece ->
+            val savedGroup = prefs.getString("$profile/group/${piece.id}", null)
+            val group = ClothingGroup.entries.find { it.name == savedGroup }
+            if (group == null) piece else piece.copy(group = group)
+        }
         selectModel(catalog.firstOrNull { it.value("id") == "young-woman" } ?: catalog.first())
         wardrobe = true
         show()
@@ -164,14 +188,6 @@ class Studio(app: Application) : AndroidViewModel(app) {
         select(if (outfit[piece.slot] == piece.id) outfit - piece.slot else outfit + (piece.slot to piece.id))
     }
 
-    fun shuffle() {
-        if (demo) { jeans = !jeans; loafers = !loafers; return }
-        select(slots.keys.mapNotNull { slot ->
-            val options = available.filter { it.slot == slot }
-            if (options.isEmpty()) null else slot to options[(options.indexOfFirst { it.id == outfit[slot] } + 1) % options.size].id
-        }.toMap())
-    }
-
     fun restore(key: String) {
         val fields = key.split(':')
         demo = fields.first() == "demo"
@@ -186,6 +202,11 @@ class Studio(app: Application) : AndroidViewModel(app) {
         }
         wardrobe = true
         show()
+    }
+
+    fun changeGroup(piece: Piece, group: ClothingGroup) {
+        prefs.edit { putString("$profile/group/${piece.id}", group.name) }
+        garments = garments.map { if (it.id == piece.id) it.copy(group = group) else it }
     }
 
     fun editAudience(piece: Piece, audience: String) {
