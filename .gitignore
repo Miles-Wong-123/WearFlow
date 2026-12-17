@@ -19,3 +19,6 @@ dist/
 /android/**/build/
 *.jks
 *.keystore
+
+# Android Studio chooses its local Gradle JDK on import.
+/android/gradle/gradle-daemon-jvm.properties
