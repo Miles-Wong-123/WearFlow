@@ -99,6 +99,51 @@ class BackendWorkflow(unittest.TestCase):
         self.client.post('/api/tryons', json={'items': outfit, 'model_id': 'young-man',
                                               'operation_key': 'starter-outfit'}).raise_for_status()
 
+    def test_community_pieces_reuse_each_owners_wardrobe_and_original_models(self):
+        from backend.core import starter
+
+        route = '/api/v1/garments/community'
+        models = self.client.get('/api/v1/models').json()
+        before = self.client.get('/api/v1/garments').json()
+        for item in before:
+            self.client.get(item['image_url']).raise_for_status()
+        for invalid in ([], ['unknown'], ['1t', '1i'], ['0s', '0s']):
+            self.assertEqual(self.client.post(route, json={'keys': invalid}).status_code, 422)
+
+        def add(keys):
+            response = self.client.post(route, json={'keys': keys})
+            response.raise_for_status()
+            return {g['community_key']: g for g in response.json()['garments'] if 'community_key' in g}
+
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(add, [['0t'], ['0t']])
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 1)
+        for i in range(10):
+            keys = [str(i) + suffix for suffix in 'tbs']
+            added = add(keys)
+            self.assertEqual([added[key]['category'] for key in keys], ['top', 'bottom', 'shoes'])
+        for key in starter.COMMUNITY_ITEMS:
+            if key.endswith('i'):
+                added = add([key])
+        self.assertEqual(set(added), set(starter.COMMUNITY_ITEMS))
+        self.assertEqual(first['0t']['id'], added['0t']['id'])
+        self.assertEqual(self.client.get('/api/v1/models').json(), models)
+        for item in added.values():
+            self.client.get(item['image_url']).raise_for_status()
+            for model in models:
+                url = item['previews'][model['image_url']]
+                response = self.client.get(url)
+                response.raise_for_status()
+                with Image.open(BytesIO(response.content)) as layer:
+                    self.assertEqual(layer.size, (768, 1152))
+                    self.assertEqual(layer.mode, 'RGBA')
+                    self.assertGreater(layer.getbbox()[1], 145)
+        self.assertEqual(self.client.get('/api/v1/tryons').json(), [])
+        self.create_account('another@example.com')
+        self.assertEqual(len(self.client.get('/api/v1/garments').json()), len(before))
+        self.assertNotEqual(add(['0t'])['0t']['id'], first['0t']['id'])
+
     def test_custom_and_automatic_usernames(self):
         self.assertEqual(self.client.get('/api/auth/session').json().get('username'), '用户1')
         credentials = {'email': 'style@example.com', 'password': 'test-only-password'}

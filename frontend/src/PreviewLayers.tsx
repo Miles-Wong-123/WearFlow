@@ -18,8 +18,29 @@ export function previewKey(model: Model, garment: Garment) {
 
 // The parent keys each instance by both photo versions, so a late response
 // cannot replace a layer for a newer pose, garment or selection.
-export function PreviewLayer({ model, garment }: { model: Model; garment: Garment }) {
-  const preset = garment.previews?.[model.image_url]
+function communityLayer(model: Model, garment: Garment) {
+  const path = garment.previews?.[model.image_url]
+  return path?.startsWith(`/starter/community-v1/${model.id}-`) ? path : undefined
+}
+
+export function portraitMask(model: Model, garments: Garment[]) {
+  const hasBottom = garments.some(item => item.category === 'bottom')
+  const masks = garments.flatMap(item => {
+    const path = communityLayer(model, item)
+    if (!path) return []
+    const slot = !hasBottom && path.endsWith('-2s.webp') ? 'boots' : item.category
+    return [`url("/starter/community-v1/${model.id}-keep-${slot}.webp")`]
+  })
+  if (masks.length) return {
+    maskImage: masks.join(','), maskSize: 'contain', maskPosition: 'center',
+    maskRepeat: 'no-repeat', maskComposite: 'intersect' as const,
+  }
+}
+
+export function PreviewLayer({ model, garment, outfit }: { model: Model; garment: Garment; outfit: Garment[] }) {
+  const boots = outfit.some(item => communityLayer(model, item)?.endsWith('-2s.webp'))
+  const preset = boots && communityLayer(model, garment)?.endsWith('-2b.webp')
+    ? `/starter/community-v1/${model.id}-skirt-boots.webp` : garment.previews?.[model.image_url]
   if (preset) return <img className="garment-layer" src={preset} alt={garment.name + '快速预览'}/>
   return <GeneratedLayer model={model} garment={garment}/>
 }

@@ -12,7 +12,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 
-const val DEFAULT_SERVER = "https://114.132.247.164"
+val DEFAULT_SERVER = if (BuildConfig.DEBUG) "http://127.0.0.1:8000" else "https://114.132.247.164"
+private val serverPreference = if (BuildConfig.DEBUG) "debugServer" else "server"
+const val COMMUNITY = "community-v1"
 
 val slots = linkedMapOf("top" to "上装", "bottom" to "下装", "shoes" to "鞋子")
 val audiences = linkedMapOf("women" to "女装", "men" to "男装", "unisex" to "男女共用")
@@ -30,7 +32,7 @@ enum class ClothingGroup(val title: String, val icon: Int) {
     companion object {
         fun infer(slot: String, name: String) = when {
             "连衣裙" in name -> Dress
-            listOf("外套", "夹克", "皮衣", "风衣", "大衣", "羽绒服").any { it in name } -> Coat
+            listOf("外套", "夹克", "皮衣", "风衣", "大衣", "羽绒服", "冲锋衣").any { it in name } -> Coat
             "袜" in name -> Socks
             listOf("饰品", "项链", "手链", "耳环", "围巾", "帽子").any { it in name } -> Accessory
             slot == "bottom" -> Bottom
@@ -42,13 +44,29 @@ enum class ClothingGroup(val title: String, val icon: Int) {
 
 data class Piece(val id: String, val name: String, val slot: String, val image: String,
                  val audience: String, val layers: JSONObject?,
-                 val group: ClothingGroup = ClothingGroup.infer(slot, name)) {
+                 val group: ClothingGroup = ClothingGroup.infer(slot, name),
+                 val communityKey: String? = null) {
+    val localOnly get() = communityKey != null && id == communityKey
     fun fits(model: String) = audience == "unisex" ||
         (model == "young-man" && audience == "men") || (model == "young-woman" && audience == "women")
 }
 
 fun JSONObject.piece() = Piece(getString("id"), getString("name"), getString("category"),
-    getString("image_url"), value("audience").ifEmpty { "unisex" }, optJSONObject("previews"))
+    getString("image_url"), value("audience").ifEmpty { "unisex" }, optJSONObject("previews"),
+    communityKey = value("community_key").ifBlank { null })
+
+private fun communityCatalog(app: Application): Map<String, Piece> {
+    val rows = app.assets.open("$COMMUNITY/catalog.json").bufferedReader().use { JSONObject(it.readText()) }
+    return rows.keys().asSequence().sorted().associateWith { key ->
+        val row = rows.getJSONArray(key)
+        Piece(key, row.getString(0), row.getString(1), "", "unisex", null, communityKey = key)
+    }
+}
+
+private val guestModels = listOf(
+    json("id" to "young-woman", "name" to "青年女性"),
+    json("id" to "young-man", "name" to "青年男性")
+)
 
 fun Throwable.hint() = when (this) {
     is ApiError -> message.orEmpty()
@@ -61,7 +79,7 @@ enum class Panel { Menu, Account, Search, Favorites, Saved, Models, Closet, Uplo
 
 class Studio(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("wearflow", 0)
-    var server by mutableStateOf(prefs.getString("server", DEFAULT_SERVER)!!)
+    var server by mutableStateOf(prefs.getString(serverPreference, DEFAULT_SERVER)!!)
     var api by mutableStateOf<Api?>(null)
         private set
     var username by mutableStateOf("")
@@ -78,12 +96,10 @@ class Studio(app: Application) : AndroidViewModel(app) {
     var favorites by mutableStateOf(read("favorites"))
     var saved by mutableStateOf(read("saved"))
     var detail by mutableIntStateOf(0)
-    var demo by mutableStateOf(true)
-    var jeans by mutableStateOf(true)
-    var loafers by mutableStateOf(true)
-    var models by mutableStateOf(emptyList<JSONObject>())
+    val community = communityCatalog(app)
+    var models by mutableStateOf(guestModels)
     var model by mutableStateOf("young-woman")
-    var garments by mutableStateOf(emptyList<Piece>())
+    var garments by mutableStateOf(community.values.toList())
     var outfit by mutableStateOf(emptyMap<String, String>())
     var history by mutableStateOf(emptyList<JSONObject>())
     var result by mutableStateOf<JSONObject?>(null)
@@ -95,8 +111,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
     val available get() = garments.filter { it.fits(model) }
     val active get() = models.find { it.value("id") == model }
     val chosen get() = slots.keys.mapNotNull { slot -> available.find { it.id == outfit[slot] } }
-    val combination get() = if (demo) "demo:$jeans:$loafers"
-        else (listOf(model) + slots.keys.map { outfit[it].orEmpty() }).joinToString(":")
+    val combination get() = (listOf(model) + slots.keys.map { outfit[it].orEmpty() }).joinToString(":")
 
     private fun read(key: String) = prefs.getStringSet("$profile/$key", emptySet())!!.toSet()
     private fun toggle(key: String, value: String, current: Set<String>): Set<String> {
@@ -137,13 +152,13 @@ class Studio(app: Application) : AndroidViewModel(app) {
     fun login(client: Api, user: JSONObject, catalog: List<JSONObject>, clothes: List<JSONObject>) {
         require(catalog.isNotEmpty()) { "服务器还没有配置试穿模特" }
         val pieces = clothes.map { it.piece() }
-        prefs.edit { putString("server", client.base.toString().trimEnd('/')) }
+        prefs.edit { putString(serverPreference, client.base.toString().trimEnd('/')) }
         switchProfile("${client.base}${user.getString("email")}")
         username = user.getString("username")
         api = client
         models = catalog
         refreshGarments(pieces)
-        selectModel(catalog.firstOrNull { it.value("id") == "young-woman" } ?: catalog.first())
+        selectModel(catalog.firstOrNull { it.value("id") == model } ?: catalog.first())
         wardrobe = true
         show(if (panel == Panel.Upload) Panel.Upload else null)
     }
@@ -161,8 +176,9 @@ class Studio(app: Application) : AndroidViewModel(app) {
         api = null
         switchProfile("guest")
         username = ""
-        models = emptyList()
-        garments = emptyList()
+        models = guestModels
+        garments = community.values.toList()
+        model = "young-woman"
         outfit = emptyMap()
         history = emptyList()
         result = null
@@ -171,18 +187,62 @@ class Studio(app: Application) : AndroidViewModel(app) {
         upload = null
         auto = true
         photo = null
-        demo = true
         show(if (panel == Panel.Upload) Panel.Upload else Panel.Account)
     }
 
     fun selectModel(row: JSONObject) {
-        demo = false
         model = row.getString("id")
-        // Only preselect bundled layers. Personal garments can trigger a paid generation.
+        // Only reuse ready layers when switching. A personal preview may be billable.
+        val ready = available.filter { api == null || it.layers?.has(row.value("image_url")) == true }
         select(slots.keys.mapNotNull { slot ->
-            available.firstOrNull { it.slot == slot && it.layers?.has(row.value("image_url")) == true }
-                ?.let { slot to it.id }
+            val piece = ready.find { it.id == outfit[slot] }
+                ?: ready.find { it.slot == slot && it.communityKey == null }
+            piece?.let { slot to it.id }
         }.toMap())
+    }
+
+    fun tryCommunity(keys: List<String>) {
+        val client = api
+        fun applySelection() {
+            val pieces = keys.map { key -> garments.first { it.communityKey == key } }
+            if (pieces.any { !it.fits(model) }) {
+                alert = "这件单品的适用人群与当前模特不符，请在衣柜管理中调整"
+                return
+            }
+            select(outfit + pieces.associate { it.slot to it.id })
+            wardrobe = true
+            show()
+        }
+        if (keys.all { key -> garments.any { it.communityKey == key } }) {
+            applySelection()
+        } else if (client != null) runTask {
+            try {
+                val data = client.request("garments/community", json("keys" to keys))
+                refreshGarments(data.getJSONArray("garments").rows().map { it.piece() })
+            } catch (e: ApiError) {
+                // A beta may ship before main. Only preview on a known matching pose.
+                if (e.code !in listOf(404, 405)) throw e
+                val missing = keys.filter { key -> garments.none { it.communityKey == key } }
+                val previews = JSONObject()
+                for (row in models) {
+                    val url = row.value("image_url")
+                    val prefix = "/starter/v1/${row.value("id")}-"
+                    if (garments.any { it.layers?.value(url)?.startsWith(prefix) == true }) {
+                        previews.put(url, row.value("id"))
+                    }
+                }
+                if (!previews.has(active?.value("image_url").orEmpty())) throw e
+                garments = garments + missing.map { key ->
+                    val layers = JSONObject()
+                    previews.keys().forEach { url ->
+                        layers.put(url, "/starter/$COMMUNITY/${previews.value(url)}-$key.webp")
+                    }
+                    community.getValue(key).copy(layers = layers)
+                }
+                notice = "服务器尚未更新，本次仅在本机预览"
+            }
+            applySelection()
+        }
     }
 
     fun select(next: Map<String, String>) {
@@ -197,16 +257,15 @@ class Studio(app: Application) : AndroidViewModel(app) {
 
     fun restore(key: String) {
         val fields = key.split(':')
-        demo = fields.first() == "demo"
-        if (demo) {
-            jeans = fields[1].toBoolean()
-            loafers = fields[2].toBoolean()
-        } else {
-            model = fields.first()
-            select(slots.keys.zip(fields.drop(1)).filter { (slot, id) ->
-                available.any { it.id == id && it.slot == slot }
-            }.toMap())
+        if (fields.first() == "demo") {
+            // Legacy saves refer to a retired portrait. Reuse the current model.
+            tryCommunity(listOf("0t", "0b", "0s"))
+            return
         }
+        model = fields.first()
+        select(slots.keys.zip(fields.drop(1)).filter { (slot, id) ->
+            available.any { it.id == id && it.slot == slot }
+        }.toMap())
         wardrobe = true
         show()
     }
@@ -227,6 +286,7 @@ class Studio(app: Application) : AndroidViewModel(app) {
     }
 
     fun generate() {
+        if (chosen.any { it.localOnly }) return
         val client = api ?: return
         val snapshot = combination
         val previous = result
@@ -265,7 +325,6 @@ class Studio(app: Application) : AndroidViewModel(app) {
             photo = null
             upload = null
             auto = true
-            demo = false
             wardrobe = true
             newGarment = added.firstOrNull { it.fits(model) }
             show()

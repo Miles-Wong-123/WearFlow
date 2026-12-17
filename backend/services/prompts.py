@@ -16,16 +16,24 @@ def recognize_garments(max_candidates: int) -> str:
 
 def extract_garment(category: str) -> str:
     """裁出的衣物区域 → 一张白底平铺单品图。"""
+    pair = (" Show a matched left and right pair side by side, toes forward, no overlap. "
+            "Both must have identical construction, laces, outsole thickness, color and detailing. "
+            "Use the clearer shoe to reconstruct occluded details of its mirror counterpart."
+            if category == "shoes" else "")
     return (
         f"Extract only the centered {category} garment (both shoes if a pair) from "
         "the reference photograph. Reproduce it as an isolated flat-lay product photograph "
         "on a solid white background. Preserve its real color, pattern, silhouette, fabric "
-        "details and proportions. Remove the person, hanger, unrelated clothes and surroundings."
+        "details and proportions. Include the entire outline with a clear white margin, no cast shadow, "
+        "halo or clipped cuffs. Remove the person, hanger, unrelated clothes and surroundings." + pair
     )
 
 
 def try_on(slots: list[str], *, garment_sheet: bool) -> str:
     """第 1 张是固定模特照，其余是按 slots 排序的衣物照或一张带标签的拼图。"""
+    pair = (" Both shoes must match each other and the reference in color, sole, seams, "
+            "toe shape and lacing. Keep both feet at their original positions and angles."
+            if "shoes" in slots else "")
     if garment_sheet:
         bindings = "Image 2 is a garment sheet, left to right: TOP, BOTTOM, SHOES. Use each labeled garment."
     else:
@@ -35,7 +43,7 @@ def try_on(slots: list[str], *, garment_sheet: bool) -> str:
         + ", ".join(slots) + ". Keep clothing in every unselected slot, "
         "identity, face, age, body proportions, pose, framing, hair, background and light identical "
         "to image 1. Preserve each garment's exact pattern, color, cut and footwear shape, fitted "
-        "naturally to the model. Output one realistic full-body photograph, head to toe. No labels or panels."
+        "naturally to the model. Output one realistic full-body photograph, head to toe. No labels or panels." + pair
     )
 
 

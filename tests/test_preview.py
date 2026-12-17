@@ -31,3 +31,21 @@ def test_unusable_registration_fails_without_publishing_a_layer():
     blank = png(np.full((300, 200, 3), 255, np.uint8))
     with pytest.raises(ValueError, match='对齐'):
         make_layer(blank, blank, 'bottom')
+
+
+def test_clean_mask_preserves_pair_and_openings_and_repairs_pinholes():
+    from backend.services.preview import clean_mask, edge_alpha
+
+    mask = np.zeros((500, 320), np.uint8)
+    mask[390:470, 50:157] = mask[390:470, 162:270] = 255
+    mask[399:428, 75:113] = 0
+    mask[447:451, 77:81] = 0
+    mask[363:366, 112:115] = 255
+    cleaned = clean_mask(mask)
+    assert cleaned[450, 78] == 255
+    assert not cleaned[406, 90] and not cleaned[364, 113]
+    assert cv2.connectedComponents(cleaned)[0] == 3
+    photo = np.repeat(cleaned[:, :, None], 3, axis=2)
+    alpha = edge_alpha(photo, cleaned)
+    assert alpha[425, 159] == 0
+    assert 0 < alpha[425, 156] < 255

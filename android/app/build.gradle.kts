@@ -10,10 +10,12 @@ android {
         applicationId = "com.wearflow.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = providers.gradleProperty("wearflowVersionCode").orElse("5").get().toInt()
-        versionName = "0.1.5"
+        versionCode = providers.gradleProperty("wearflowVersionCode").orElse("6").get().toInt()
+        versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Keep the Android preview and the server on the same versioned assets.
+    sourceSets["main"].assets.srcDir("../../backend/starter_media")
     buildTypes {
         create("beta") {
             initWith(getByName("release"))
