@@ -1,0 +1,57 @@
+name: 安卓内测反馈
+description: 报告问题、界面体验或改进建议
+title: "[安卓] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的反馈和附件所有人都能看到。** 请勿上传个人照片、邮箱、验证码、密码、密钥或未打码的日志。复现时请优先使用示例衣物。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 打开社区左上角菜单即可查看。
+      placeholder: 例如 0.1.1-beta.1008
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 机型或模拟器及 Android 版本
+      placeholder: 例如 Pixel 8，Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 反馈类型
+      options:
+        - 安装或更新
+        - 页面显示或操作
+        - 注册或登录
+        - 衣柜、上传或抠图
+        - 换装、试穿或下载
+        - 闪退或卡顿
+        - 功能建议
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 你做了哪些操作？
+      description: 写明从哪个页面开始、点了什么。提建议时可以写使用场景。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际发生了什么？你希望看到什么？
+      description: 如有报错请写明提示，注明是否每次都发生。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 已打码的截图或录屏（可选）
+      description: 提交前再确认附件里没有个人信息。
