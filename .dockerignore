@@ -5,9 +5,5 @@
 !requirements.lock
 !scripts/
 !scripts/**
-!frontend/
-!frontend/**
-frontend/node_modules
-frontend/dist
 **/__pycache__
 **/.env
