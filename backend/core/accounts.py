@@ -20,7 +20,7 @@ def signing_key():
     return key
 
 
-def check_browser_request(request: Request):
+def check_write_request(request: Request):
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
         return
     origin = request.headers.get('origin')
@@ -28,7 +28,7 @@ def check_browser_request(request: Request):
     if (request.headers.get('x-aida-request') != '1'
             or request.headers.get('sec-fetch-site') == 'cross-site'
             or (origin is not None and origin != expected.rstrip('/'))):
-        raise HTTPException(403, '请在本站操作')
+        raise HTTPException(403, '请求来源或请求头无效')
 
 
 def issue_session(conn, account_id, response, request):

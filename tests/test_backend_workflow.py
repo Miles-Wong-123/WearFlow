@@ -80,7 +80,7 @@ class BackendWorkflow(unittest.TestCase):
         self.assertEqual(sorted(item['category'] for item in items), ['bottom']*2 + ['shoes']*2 + ['top']*2)
         for model in models:
             for item in items:
-                layer = self.client.post('/api/preview-layers', json={'model_id': model['id'], 'garment_id': item['id']}).json()
+                layer = self.client.post('/api/v1/preview-layers', json={'model_id': model['id'], 'garment_id': item['id']}).json()
                 self.assertEqual(layer['status'], 'ready')
                 url = item['previews'][model['image_url']]
                 self.assertEqual(layer['image_url'], url)
@@ -89,14 +89,14 @@ class BackendWorkflow(unittest.TestCase):
                 image = Image.open(BytesIO(response.content))
                 self.assertEqual(image.mode, 'RGBA')
                 self.assertEqual(image.size, (768, 1152))
-        self.assertEqual(self.client.get('/api/tryons').json(), [])
-        self.assertEqual(self.client.get('/api/garments').json(), items)
+        self.assertEqual(self.client.get('/api/v1/tryons').json(), [])
+        self.assertEqual(self.client.get('/api/v1/garments').json(), items)
         self.create_account('second@example.com')
-        others = self.client.get('/api/garments').json()
+        others = self.client.get('/api/v1/garments').json()
         self.assertEqual({i['name'] for i in others}, {i['name'] for i in items})
         self.assertFalse({i['id'] for i in others} & {i['id'] for i in items})
         outfit = {i['category']: i['id'] for i in others}
-        self.client.post('/api/tryons', json={'items': outfit, 'model_id': 'young-man',
+        self.client.post('/api/v1/tryons', json={'items': outfit, 'model_id': 'young-man',
                                               'operation_key': 'starter-outfit'}).raise_for_status()
 
     def test_community_pieces_reuse_each_owners_wardrobe_and_original_models(self):
@@ -192,19 +192,19 @@ class BackendWorkflow(unittest.TestCase):
         self.assertEqual(request('young-man').status_code, 422)
 
     def test_custom_and_automatic_usernames(self):
-        self.assertEqual(self.client.get('/api/auth/session').json().get('username'), '用户1')
+        self.assertEqual(self.client.get('/api/v1/auth/session').json().get('username'), '用户1')
         credentials = {'email': 'style@example.com', 'password': 'test-only-password'}
         with patch('backend.services.mail.send_code') as deliver:
-            self.client.post('/api/auth/code', json={'email': credentials['email']}).raise_for_status()
+            self.client.post('/api/v1/auth/code', json={'email': credentials['email']}).raise_for_status()
             code = deliver.call_args.args[1]
         registration = {**credentials, 'code': code}
-        self.assertEqual(self.client.post('/api/auth/register', json={**registration, 'username': '用户1'}).status_code, 409)
-        result = self.client.post('/api/auth/register', json={**registration, 'username': '  用户2  '})
+        self.assertEqual(self.client.post('/api/v1/auth/register', json={**registration, 'username': '用户1'}).status_code, 409)
+        result = self.client.post('/api/v1/auth/register', json={**registration, 'username': '  用户2  '})
         self.assertEqual(result.json()['username'], '用户2')
-        self.assertEqual(self.client.post('/api/auth/login', json=credentials).json()['username'], '用户2')
-        self.assertEqual(self.client.get('/api/auth/session').json()['username'], '用户2')
+        self.assertEqual(self.client.post('/api/v1/auth/login', json=credentials).json()['username'], '用户2')
+        self.assertEqual(self.client.get('/api/v1/auth/session').json()['username'], '用户2')
         self.create_account('auto@example.com', username='  ')
-        self.assertEqual(self.client.get('/api/auth/session').json()['username'], '用户3')
+        self.assertEqual(self.client.get('/api/v1/auth/session').json()['username'], '用户3')
 
     def test_registration_login_logout_and_revocation(self):
         from backend.core.accounts import COOKIE
@@ -212,26 +212,26 @@ class BackendWorkflow(unittest.TestCase):
         body = {'email': 'Reader@example.com', 'password': 'another-password'}
         self.assertEqual(self.client.post('/api/v1/auth/login', json=body).json()['detail'], '用户不存在')
         with patch('backend.services.mail.send_code') as deliver:
-            self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
+            self.client.post('/api/v1/auth/code', json={'email': body['email']}).raise_for_status()
             code = deliver.call_args.args[1]
-            self.assertEqual(self.client.post('/api/auth/code', json={'email': body['email']}).status_code, 429)
+            self.assertEqual(self.client.post('/api/v1/auth/code', json={'email': body['email']}).status_code, 429)
         wrong = '000000' if code != '000000' else '000001'
-        self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': wrong}).status_code, 400)
-        self.client.post('/api/auth/register', json={**body, 'code': code}).raise_for_status()
-        self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': code}).status_code, 409)
+        self.assertEqual(self.client.post('/api/v1/auth/register', json={**body, 'code': wrong}).status_code, 400)
+        self.client.post('/api/v1/auth/register', json={**body, 'code': code}).raise_for_status()
+        self.assertEqual(self.client.post('/api/v1/auth/register', json={**body, 'code': code}).status_code, 409)
         with db.connect() as conn:
             stored = conn.execute("SELECT password_hash FROM accounts WHERE email='reader@example.com'").fetchone()
             self.assertTrue(stored['password_hash'].startswith('$argon2id$'))
             self.assertNotIn(body['password'], stored['password_hash'])
-        self.assertEqual(self.client.post('/api/auth/login', json={**body, 'password': 'wrong'}).status_code, 401)
-        result = self.client.post('/api/auth/login', json=body)
+        self.assertEqual(self.client.post('/api/v1/auth/login', json={**body, 'password': 'wrong'}).status_code, 401)
+        result = self.client.post('/api/v1/auth/login', json=body)
         result.raise_for_status()
         for flag in ('HttpOnly', 'SameSite=strict', 'Secure'):
             self.assertIn(flag, result.headers['set-cookie'])
         token = self.client.cookies[COOKIE]
         self.assertEqual(len(token.split('.')), 3)
-        self.assertEqual(self.client.get('/api/auth/session').json()['email'], 'reader@example.com')
-        self.client.post('/api/auth/logout').raise_for_status()
+        self.assertEqual(self.client.get('/api/v1/auth/session').json()['email'], 'reader@example.com')
+        self.client.post('/api/v1/auth/logout').raise_for_status()
         self.assertEqual(self.client.get('/api/v1/models', headers={'Cookie': f'{COOKIE}={token}'}).status_code, 401)
 
     def test_password_reset_requires_code_and_revokes_sessions(self):
@@ -266,7 +266,7 @@ class BackendWorkflow(unittest.TestCase):
         for expired_code in (False, True):
             body = {'email': f'limit-{int(expired_code)}@example.com', 'password': 'another-password'}
             with patch('backend.services.mail.send_code') as deliver:
-                self.client.post('/api/auth/code', json={'email': body['email']}).raise_for_status()
+                self.client.post('/api/v1/auth/code', json={'email': body['email']}).raise_for_status()
                 code = deliver.call_args.args[1]
             if expired_code:
                 with db.connect() as conn:
@@ -274,8 +274,8 @@ class BackendWorkflow(unittest.TestCase):
             else:
                 wrong = '000000' if code != '000000' else '000001'
                 for _ in range(5):
-                    self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': wrong}).status_code, 400)
-            self.assertEqual(self.client.post('/api/auth/register', json={**body, 'code': code}).status_code, 400)
+                    self.assertEqual(self.client.post('/api/v1/auth/register', json={**body, 'code': wrong}).status_code, 400)
+            self.assertEqual(self.client.post('/api/v1/auth/register', json={**body, 'code': code}).status_code, 400)
 
     def test_private_wardrobe_and_operation_keys(self):
         outfit = self.outfit()
@@ -284,15 +284,15 @@ class BackendWorkflow(unittest.TestCase):
         layer = self.client.post('/api/v1/preview-layers', json={'model_id': 'young-man', 'garment_id': gid}).json()
         own = self.client.get('/api/v1/garments').json()[0]
         self.create_account('other@example.com')
-        self.assertEqual([g for g in self.client.get('/api/garments').json() if 'previews' not in g], [])
-        self.assertEqual(self.client.get('/api/tryons').json(), [])
-        for url in (own['image_url'], own['original_url'], '/api/uploads/' + own['upload_id'],
-                    '/api/tryons/' + first['id'], '/api/preview-layers/' + layer['id']):
+        self.assertEqual([g for g in self.client.get('/api/v1/garments').json() if 'previews' not in g], [])
+        self.assertEqual(self.client.get('/api/v1/tryons').json(), [])
+        for url in (own['image_url'], own['original_url'], '/api/v1/uploads/' + own['upload_id'],
+                    '/api/v1/tryons/' + first['id'], '/api/v1/preview-layers/' + layer['id']):
             self.assertEqual(self.client.get(url).status_code, 404, url)
-        self.assertEqual(self.client.patch('/api/garments/' + gid, json={'audience': 'men'}).status_code, 404)
-        self.assertEqual(self.client.post('/api/tryons', json=outfit).status_code, 404)
-        self.assertEqual(self.client.post('/api/preview-layers/' + layer['id'] + '/retry').status_code, 404)
-        second = self.client.post('/api/tryons', json={**self.outfit(), 'operation_key': outfit['operation_key']})
+        self.assertEqual(self.client.patch('/api/v1/garments/' + gid, json={'audience': 'men'}).status_code, 404)
+        self.assertEqual(self.client.post('/api/v1/tryons', json=outfit).status_code, 404)
+        self.assertEqual(self.client.post('/api/v1/preview-layers/' + layer['id'] + '/retry').status_code, 404)
+        second = self.client.post('/api/v1/tryons', json={**self.outfit(), 'operation_key': outfit['operation_key']})
         second.raise_for_status()
         self.assertNotEqual(first['id'], second.json()['id'])
 
@@ -315,11 +315,11 @@ class BackendWorkflow(unittest.TestCase):
         with db.connect() as conn:
             conn.execute("UPDATE tryons SET lease_until=now()-interval '1 second' WHERE status='processing'")
 
-    def test_legacy_image_links_and_clients_remain_usable(self):
+    def test_upload_links_use_versioned_api(self):
         upload = self.upload()
-        old_url = upload['original_url'].replace('/api/v1/', '/api/')
-        self.assertEqual(self.client.get(old_url).content, self.client.get(upload['original_url']).content)
-        self.assertEqual(self.client.get('/api/uploads/' + upload['id']).json(), upload)
+        self.assertTrue(upload['original_url'].startswith('/api/v1/assets/'))
+        self.assertEqual(self.client.get('/api/v1/uploads/' + upload['id']).json(), upload)
+        self.assertEqual(self.client.get('/api/uploads/' + upload['id']).status_code, 404)
         paths = self.client.get('/openapi.json').json()['paths']
         self.assertIn('/api/v1/uploads', paths)
         self.assertNotIn('/api/uploads', paths)

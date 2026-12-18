@@ -1,44 +1,42 @@
 # AI 搭，上爱搭
 
-安卓客户端见 [Android Studio 项目](android/README.md)，使用原有账号、衣库、抠图和试穿服务。
+WearFlow 由 [Android 原生客户端](android/README.md) 和 FastAPI 后端组成。App 支持邮箱登录、社区试穿、个人衣柜、上传抠图和 AI 试穿。使用现有服务器时，直接用 Android Studio 打开 `android/` 即可。
 
-安卓社区支持单品与整套试穿。10 篇帖子、34 件单品共用两位原模特。登录后通过 `POST /api/v1/garments/community` 将所选单品加入当前账号的衣柜，网页也能看到。目录和透明图层位于 `backend/starter_media/community-v1/`，Android 与后端共用同一份文件。
-
-电脑端个人衣橱与 AI 试穿。右侧导入衣物并确认单品，左侧选择固定模特，点击生成后在中间查看效果。
-
-保存单品后会为上传时选中的模特准备快速预览图层。首次给另一位模特选这件衣服时再准备一份。已准备的单品可以直接点选、替换、移除；腰线与遮挡需要更自然时，点「生成试穿」获取精细图。
-
-## 从哪里看代码
+## 项目结构
 
 | 目录或文件 | 用途 |
 | --- | --- |
-| [frontend/src/](frontend/src/) | 网页和交互，从 App.tsx 进入 |
-| [backend/main.py](backend/main.py) | 后端启动入口，挂载接口与网页 |
-| [backend/api/v1/](backend/api/v1/) | 网页调用的接口。uploads.py 负责上传与确认，garments.py 负责衣橱，tryons.py 负责试穿与历史 |
+| [android/](android/) | Kotlin 与 Jetpack Compose 客户端、构建和设备测试 |
+| [backend/main.py](backend/main.py) | API 入口，提供 `/api/v1` 和 `/starter/` 预置素材 |
+| [backend/api/v1/](backend/api/v1/) | 账号、模特、衣柜、上传、预览和试穿记录 |
+| [backend/starter_media/](backend/starter_media/) | Android 和后端共用的模特、单品及社区试穿图层 |
 | [backend/services/](backend/services/) | [提示词](backend/services/prompts.py)和[千问图像服务](backend/services/ai.py) |
 | [backend/core/](backend/core/) | PostgreSQL 数据结构、数据库连接与 SeaweedFS 图片存储 |
 | [backend/worker.py](backend/worker.py) | 在后台执行衣物识别、单品提取和试穿生成 |
 | [scripts/](scripts/) | 本地配置、导入模特、模型测试和备份恢复 |
 
-新客户端使用 `/api/v1`，例如 `GET /api/v1/garments`。已有的 `/api` 路径使用相同的账号权限。写请求须带 `X-Aida-Request: 1`。
+App 使用 `/api/v1`，例如 `GET /api/v1/garments`。写请求须带 `X-Aida-Request: 1`。接口结构见 `/openapi.json`。升级时请将旧的 `/api/health` 探活地址改为 `/api/v1/health`，根路径 `/` 和未带版本的旧接口均返回 404。
 
-## 在 Mac 启动
+## 在 Mac 启动本地后端
 
 需要 Docker Desktop、Docker Compose 和 Python 3。进入仓库后运行：
 
 ```sh
 python3 scripts/setup.py
 # 在 .env 填入 QQ_SMTP_EMAIL 和 QQ_SMTP_AUTH_CODE
-docker compose up --build -d
+docker compose up --build -d --wait
+curl -fsS http://127.0.0.1:8000/api/v1/health
 ```
 
-打开 [本地网页](http://localhost:8000)。修改 `.env` 中的 `WEB_PORT` 可以避开端口冲突。新老账号的衣橱均包含两件上衣、两条长裤和两双休闲鞋。两位默认模特使用同一暖灰背景，初始单品的十二张预览图层随应用提供，点选即可换装。用「上传衣物」的手动模式导入清晰单品图、选择类别并保存，即可先使用衣橱。自动识别、提取单品图和试穿需要配置千问。
+返回 `{"status":"ok"}` 后，启动安卓模拟器，在仓库根目录运行 `./android/local.sh`。调试版默认连接云端，在登录页点「更改服务器」，填写 `http://127.0.0.1:8000` 即可使用本机后端。
+
+Compose 中的 `web` 是 API 服务，`worker` 执行后台任务。端口由 `.env` 的 `WEB_PORT` 设置。若改为 8001，请用 `adb reverse tcp:8000 tcp:8001` 更新脚本设置的端口转发，App 仍使用 8000。
 
 ## 邮箱账号与原有衣橱
 
-在登录按钮下方选择「立即注册」，填写邮箱、密码和 QQ SMTP 发出的六位验证码。用户名可自取，留空时系统分配「用户1」「用户2」这样的编号，并在衣橱中显示。验证码 10 分钟内有效。注册后使用邮箱和密码登录。忘记密码时，选择「通过邮箱重置密码」，输入注册邮箱收到的验证码并设置新密码。重置成功后，所有设备需要重新登录。登录会签发有效期 7 天的 JWT，浏览器通过 HttpOnly Cookie 携带，退出登录会立即撤销该次会话。数据库使用 Argon2id 加盐保存密码哈希。
+在 App 内选择「注册」，填写邮箱、密码和六位验证码。用户名留空时系统自动分配。验证码 10 分钟内有效。登录后，App 在内存中保存会话 Cookie，有效期最长 7 天。退出登录会撤销当前会话，重置密码后所有设备都要重新登录。数据库使用 Argon2id 保存密码哈希。
 
-`python3 scripts/setup.py` 为新安装和已有配置补齐 `JWT_SECRET`。每个部署在自己的 `.env` 中配置发信邮箱与授权码。服务器还需在 `APP_ORIGIN` 填入完整的公网 HTTPS 来源（如 `https://example.com`），并在反向代理中保留 Host。更新后重新创建 web 容器使配置生效。
+`python3 scripts/setup.py` 为新安装和已有配置补齐 `JWT_SECRET`。每个部署在自己的 `.env` 中配置发信邮箱与授权码。服务器还需在 `APP_ORIGIN` 填入完整的公网 HTTPS 来源（如 `https://example.com`），并在反向代理中保留 Host。更新后重新创建 `web` 容器使配置生效。
 
 升级前的个人衣物、原图和试穿记录保留在数据库与图片存储中。确认旧衣橱的主人已注册后，由管理员在原来的单人部署中执行以下命令，一次性把尚未归属的记录交给该账号。个人衣物按账号保存，初始单品和默认模特照片由应用提供。
 
@@ -62,11 +60,11 @@ docker compose run --rm -v "$PWD/.runtime/models:/photos" web python -m scripts.
 
 ## Git Flow 与服务器
 
-生产分支为 `main`，开发集成分支为 `dev`。每项功能从最新 `dev` 建立 `feat/<功能名>`，推送功能分支后以 `dev` 为合并目标。发布时把测试通过的 `dev` 合入 `main`。服务器仅检出并更新 `main`。Compose 默认只把网页绑定到主机回环地址，服务器通过具有私人访问控制的 HTTPS 反向代理提供访问。
+生产分支为 `main`，开发集成分支为 `dev`。每项功能从最新 `dev` 建立 `feat/<功能名>`，推送功能分支后以 `dev` 为合并目标。发布时把测试通过的 `dev` 合入 `main`。服务器仅检出并更新 `main`。Compose 默认只把 API 端口绑定到主机回环地址，服务器通过具有私人访问控制的 HTTPS 反向代理提供访问。
 
 ## 迁移衣橱
 
-在源机仓库运行 `python3 scripts/snapshot.py backup backups/wardrobe-01`。备份过程暂停网页写入，等待任务结束，再导出数据库和含校验值的图片包。命令完成后恢复本地服务。迁移期间保留源端持久卷，并避免两端同时接受新的上传。
+在源机仓库运行 `python3 scripts/snapshot.py backup backups/wardrobe-01`。备份过程暂停 API 服务，等待任务结束，再导出数据库和含校验值的图片包。命令完成后恢复本地服务。迁移期间保留源端持久卷，并避免两端同时接受新的上传。
 
 把备份目录复制到目标机，在新的私有 Compose 项目中配置环境并执行：
 
