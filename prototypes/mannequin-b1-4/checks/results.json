@@ -1,0 +1,1939 @@
+{
+  "version": "WF.B.1.4",
+  "rig": "WF-01-front-v1",
+  "pose": "neutral",
+  "shoe": "cream",
+  "samples": [
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 230。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 230。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "top": "直筒口袋 T",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 230。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "grey",
+      "top": "基础灰T",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 232。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "fitted",
+      "top": "收腰灰T",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 234。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "top": "条纹短袖",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 241。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "top": "鼠尾草绿短袖",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双袖接住前臂，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 231。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 231。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "top": "绞花毛衣",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 231。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "内搭露出最多 14 px。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "内搭露出最多 14 px。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 238。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "jacket",
+      "top": "酒红夹克",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 0.9302325581395349,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 236。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "内搭露出最多 14 px。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "coal",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 235。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "coal",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 14 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "indigo",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 235。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "indigo",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "sand",
+      "model": "woman",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1.075,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 235。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "top": "黑色大衣",
+      "bottom": "sand",
+      "model": "man",
+      "pass": true,
+      "scaleOnly": true,
+      "sameFabric": true,
+      "scale": 1,
+      "checks": [
+        {
+          "id": "neck",
+          "label": "领口",
+          "ok": true,
+          "reason": "前领与颈部衔接，领底约在 y = 233。"
+        },
+        {
+          "id": "sleeve",
+          "label": "袖口",
+          "ok": true,
+          "reason": "双侧袖口覆盖腕根，腕点连续。"
+        },
+        {
+          "id": "waist",
+          "label": "裤腰",
+          "ok": true,
+          "reason": "中央衣摆与裤腰连续。"
+        },
+        {
+          "id": "gap",
+          "label": "手裤间距",
+          "ok": true,
+          "reason": "左 14 / 右 13 px。"
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "pocket",
+      "param": {
+        "dx": 48
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "pocket",
+      "param": {
+        "dy": 60
+      },
+      "alerts": [
+        "woman.neck",
+        "man.neck"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "pocket",
+      "param": {
+        "pct": 72
+      },
+      "alerts": [
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "pocket",
+      "param": {
+        "pct": 128
+      },
+      "alerts": [
+        "woman.neck"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "knit",
+      "param": {
+        "dx": 48
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.sleeve",
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "knit",
+      "param": {
+        "dy": 60
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.gap",
+        "man.neck"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "knit",
+      "param": {
+        "pct": 72
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.sleeve",
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "knit",
+      "param": {
+        "pct": 128
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.sleeve",
+        "woman.gap",
+        "man.sleeve",
+        "man.gap"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "jacket",
+      "param": {
+        "dx": 48
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.sleeve",
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "jacket",
+      "param": {
+        "dy": 60
+      },
+      "alerts": [
+        "woman.neck",
+        "man.neck"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "jacket",
+      "param": {
+        "pct": 72
+      },
+      "alerts": [
+        "woman.neck",
+        "woman.sleeve",
+        "woman.waist",
+        "man.neck",
+        "man.sleeve",
+        "man.waist"
+      ],
+      "whiteUnchanged": true
+    },
+    {
+      "id": "jacket",
+      "param": {
+        "pct": 128
+      },
+      "alerts": [
+        "woman.sleeve",
+        "man.sleeve",
+        "man.gap"
+      ],
+      "whiteUnchanged": true
+    }
+  ],
+  "roundTrips": [
+    {
+      "id": "pocket",
+      "samePNG": true
+    },
+    {
+      "id": "grey",
+      "samePNG": true
+    },
+    {
+      "id": "fitted",
+      "samePNG": true
+    },
+    {
+      "id": "stripe",
+      "samePNG": true
+    },
+    {
+      "id": "sage",
+      "samePNG": true
+    },
+    {
+      "id": "knit",
+      "samePNG": true
+    },
+    {
+      "id": "jacket",
+      "samePNG": true
+    },
+    {
+      "id": "coat",
+      "samePNG": true
+    }
+  ],
+  "browser": "143.0.7499.0",
+  "errors": [],
+  "summary": {
+    "samples": 48,
+    "passed": 48,
+    "deliberateOffsets": 12,
+    "flaggedOffsets": 12,
+    "stableWhite": 12,
+    "roundTrips": 8
+  }
+}
